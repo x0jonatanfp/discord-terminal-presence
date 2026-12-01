@@ -2,11 +2,11 @@
 
 [Español](README.es.md) | **English**
 
-Discord Rich Presence for the tmux sessions of a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with every tmux session that has a coding agent: how many fronts are open and how many are working right now. It never publishes conversation text, agent names, project names or paths.
+Discord Rich Presence for the tmux sessions of a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with the host: how many tmux fronts are open and how many are working right now. The card appears as soon as a tab of the dedicated Windows Terminal profile is connected over SSH, before you enter tmux, and it never publishes conversation text, agent names, project names or paths.
 
 ## The problem it solves
 
-When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With one terminal tab per project and several agents (Claude, Codex, OpenCode, Freebuff) running at the same time, there is no way to tell at a glance how much work is in flight. This project reads tmux metadata and the last lines of every agent pane on the host, groups them by tmux session, and publishes only two counts: open fronts and working fronts.
+When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With one terminal tab per project and several agents (Claude, Codex, OpenCode, Freebuff) running at the same time, there is no way to tell at a glance how much work is in flight. This project reads tmux metadata and the last lines of every agent pane on the host, groups them by tmux session, and publishes only two counts: open fronts and working fronts. Every tmux session is a front, with or without an agent.
 
 The architecture has two parts:
 
@@ -17,7 +17,7 @@ The architecture has two parts:
 
 - Windows 10 or 11 with **Node.js 22 or newer** and **Discord Desktop** installed and running.
 - A Linux host reachable over SSH with **key-based, non-interactive authentication** (the watcher uses `BatchMode=yes`; there are no password prompts).
-- On the host: `tmux` with at least one attached client (without a client matching the tab's `PRESENCE_ID`, the card stays idle), `node` (the probe runs under it) and `ps`. The default binary paths are `/usr/bin/tmux` and `/usr/bin/ps`; they can be changed in `infrastructure/probe-adapters.mjs` if your distribution uses other paths.
+- On the host: `tmux` (a stopped server with no session is fine: the card then shows zero fronts), `node` (the probe runs under it) and `ps`. The default binary paths are `/usr/bin/tmux` and `/usr/bin/ps`; they can be changed in `infrastructure/probe-adapters.mjs` if your distribution uses other paths.
 - A copy of this repository on the host. The probe imports `application/read-panel-state.mjs`, `domain/panel-state.mjs` and `infrastructure/probe-adapters.mjs`, so the whole tree must be present, not just `probe/`.
 - No npm dependencies and no build step.
 
@@ -37,7 +37,7 @@ All hosts, users and paths in this repository are placeholders (`your-server.exa
 5. Check that the SSH command works from a Windows terminal without prompting:
 
    ```powershell
-   ssh -p 22 example_user@your-server.example "tmux list-clients"
+   ssh -p 22 example_user@your-server.example "tmux list-sessions"
    ```
 
 6. Try the probe once, without Discord:
@@ -46,7 +46,7 @@ All hosts, users and paths in this repository are placeholders (`your-server.exa
    node src/index.mjs --once
    ```
 
-`--once` prints the probe JSON, including `{"ok":true,"idle":true}` when no client matches the tab's `PRESENCE_ID`. It exits with code 2 when the configuration is missing or invalid, and with code 1 when the SSH query fails.
+`--once` prints the probe JSON, for example `{"ok":true,"idle":false,"sessionsTotal":3,"sessionsWorking":1,"bootSeconds":1795911833}`. It exits with code 2 when the configuration is missing or invalid, and with code 1 when the SSH query fails or the probe does not accept an argument.
 
 ## Creating the Discord application
 
@@ -123,14 +123,14 @@ The card has two lines:
 
 | Situation | First line | Second line |
 | --- | --- | --- |
-| No agent pane in any session | `💤 Idle` | (empty) |
+| No tmux session on the host | `💤 Idle` | (empty) |
 | `F` open fronts, none working | `🧭 Orchestrating F fronts` | `💤 Idle` |
 | `F` open fronts, one working | `🧭 Orchestrating F fronts` | `💻 Working..` |
 | `F` open fronts, `N` working | `🧭 Orchestrating F fronts` | `💻 Working xN` |
 
-`F` is the number of tmux sessions with at least one agent pane. `N` is how many of those sessions have at least one agent pane working. With a single front the card keeps the same shape (`🧭 Orchestrating 1 front`) and never names an agent or a project. A heartbeat re-sends the same activity every 60 seconds.
+`F` is the number of tmux sessions on the host. `N` is how many of those sessions have at least one agent pane working. With a single front the card keeps the same shape (`🧭 Orchestrating 1 front`) and never names an agent or a project. A heartbeat re-sends the same activity every 60 seconds.
 
-The fronts card also carries Discord's elapsed timer, set to the host's boot time: it counts the server uptime and accumulates hours while the host stays up. The plain `💤 Idle` card has no timer.
+The card also carries Discord's elapsed timer, set to the host's boot time: it counts the server uptime and accumulates hours while the host stays up. The timer runs even with zero fronts. Only the `💤 Idle` card published while the watcher has no probe state (after three stream failures) has no timer.
 
 ## Starting with Windows Terminal
 
@@ -149,7 +149,7 @@ The watcher only lives while at least one tab of a dedicated Windows Terminal pr
 How it behaves:
 
 - The first tab registers its PID, claims a startup lock and spawns a single hidden watcher. The watcher takes over the lock and opens the presence.
-- Every tab opens its own interactive SSH session with a unique `PRESENCE_ID`; additional tabs reuse the existing watcher.
+- Every tab opens its own interactive SSH session over a tty; additional tabs reuse the existing watcher. The card is live from the moment the tab connects, whether or not you enter tmux.
 - When the last tab closes, the watcher sees an empty session registry on its next cycle (at most about 2 seconds), clears the activity and exits.
 - If a tab dies abruptly, its record is discarded once the PID no longer exists.
 
@@ -159,21 +159,21 @@ How it behaves:
 
 The probe reads:
 
-- `tmux list-clients`: attached clients with their session, PID, last activity and focus flag; only the PID and session are used, to match the tab's `PRESENCE_ID`.
 - `tmux list-panes -a` for every pane of every tmux session on the host: pane id, session, window, command, title, current directory, pane PID, window activity and whether the window and the pane are active.
 - `/proc/stat` only for the `btime` line: the host boot time, used as the start of the card timer.
 - `tmux capture-pane -p -S -12` of up to 32 agent panes per cycle, with ANSI escape sequences removed.
-- `/proc/<pid>/environ` only to match the tab's `PRESENCE_ID`.
 - `ps --ppid` only for panes whose command is `node` or `nodejs`, to tell an agent from a server.
+
+An empty server is not an error: when `tmux list-panes -a` reports `no server running` or `error connecting to`, the probe treats it as zero panes.
 
 The watcher publishes to Discord:
 
-- `🧭 Orchestrating F fronts`: number of tmux sessions with at least one agent pane.
+- `🧭 Orchestrating F fronts`: number of tmux sessions on the host.
 - `💤 Idle`, `💻 Working..` or `💻 Working xN`: number of those sessions with at least one agent pane working.
 - Optional image asset keys configured in `assets`.
-- The start of Discord's elapsed timer, with the host boot time. The plain `💤 Idle` card has no timer.
+- The start of Discord's elapsed timer, with the host boot time. Only the `💤 Idle` card without probe state has no timer.
 
-It never publishes pane text, titles, prompts, commands, tool names, file paths, branch names, agent names, project names, PIDs, the SSH host or user, or `PRESENCE_ID` values. Logs and session files stay on the Windows machine.
+It never publishes pane text, titles, prompts, commands, tool names, file paths, branch names, agent names, project names, PIDs, the SSH host or user. Logs and session files stay on the Windows machine.
 
 ## Known limitations and false positives
 
@@ -191,7 +191,7 @@ By default the log is `%LOCALAPPDATA%\discord-terminal-presence\watcher.log` and
 
 - **Discord closed / pipe not found:** open Discord Desktop. The watcher logs each connection state change and retries on the next cycle.
 - **SSH down or key not authorised:** run `node src/index.mjs --once` and check network, port, user and key. SSH errors appear in the log.
-- **No tmux clients in the current tab:** the card shows only `💤 Idle`. When the last tab closes, the activity is cleared and the watcher exits.
+- **No tmux sessions on the host:** the card shows `💤 Idle` with the uptime timer. When the last tab closes, the activity is cleared and the watcher exits.
 - **`Discord IPC ERROR`:** read the code and message in the log. Asset errors usually mean the key does not exist under Art Assets.
 - **Activity does not change:** the watcher keeps the stream open and updates when the state changes. At least one live `<pid>.json` session file must exist.
 - **Restart:** close all `presence` tabs, wait a few seconds and reopen the profile. Do not delete a lock file whose PID is alive.
@@ -204,7 +204,7 @@ The project is plain ESM with no dependencies and no build step.
 npm test        # or: node --test
 ```
 
-The suite uses `node:test` with injected fakes for tmux, `ps`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 83 tests.
+The suite uses `node:test` with injected fakes for tmux, `ps`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 85 tests.
 
 Layout:
 
