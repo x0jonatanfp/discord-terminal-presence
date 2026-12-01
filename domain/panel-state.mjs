@@ -2,12 +2,18 @@ import path from 'node:path';
 
 const SEP = '\x1f';
 const COMPLETED_ACTIVITY = /\b(?:worked|cooked)\s+for\b/i;
+const AGENT_EXECUTABLES = new Set(['claude', 'opencode', 'codex', 'freebuff']);
+const NODE_EXECUTABLES = new Set(['node', 'nodejs']);
 const ACTIVITY_SIGNALS = [
   /\b(?:thinking|working|starting|connecting|initializing|loading|preparing|queued|waiting|generating|processing)\b/i,
   /\besc(?:ape)?\s*(?:to\s*)?interrupt\b/i,
   /■\s*esc\b/i,
   /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u,
 ];
+
+function executableName(command) {
+  return path.posix.basename(String(command).trim()).toLowerCase();
+}
 
 export function parseClients(output) {
   const clients = [];
@@ -25,23 +31,21 @@ export function parseClients(output) {
 
 function parsePaneFields(fields) {
   if (fields.some((field, index) => index !== 5 && field === '')) return null;
-  const [paneId, session, pane, window, command, title, paneCwd, panePid, created] = fields;
-  const createdSeconds = Number(created);
+  const [paneId, session, pane, window, command, title, paneCwd, panePid] = fields;
   const pid = Number(panePid);
-  if (!Number.isSafeInteger(createdSeconds) || createdSeconds < 0 || !Number.isSafeInteger(pid) || pid < 1) return null;
-  return { paneId, session, pane, window, command, title, paneCwd, panePid: pid, createdSeconds };
+  if (!Number.isSafeInteger(pid) || pid < 1) return null;
+  return { paneId, session, pane, window, command, title, paneCwd, panePid: pid };
 }
 
-// Cada línea de `tmux list-panes -s` añade al panel su actividad de ventana y si la ventana y el panel están activos.
 export function parseSessionPanes(output) {
   const panes = [];
   for (const line of String(output).split(/\r?\n/)) {
     const fields = line.split(SEP);
-    if (fields.length !== 12) continue;
-    const pane = parsePaneFields(fields.slice(0, 9));
-    const windowActivity = Number(fields[9]);
+    if (fields.length !== 11) continue;
+    const pane = parsePaneFields(fields.slice(0, 8));
+    const windowActivity = Number(fields[8]);
     if (!pane || !Number.isSafeInteger(windowActivity) || windowActivity < 0) continue;
-    panes.push({ ...pane, windowActivity, windowActive: fields[10] === '1', paneActive: fields[11] === '1' });
+    panes.push({ ...pane, windowActivity, windowActive: fields[9] === '1', paneActive: fields[10] === '1' });
   }
   return panes;
 }
@@ -63,7 +67,7 @@ export function detectWorking(capture, paneTitle = '') {
 }
 
 export function detectAgent(command, childArguments = '') {
-  const executable = path.posix.basename(String(command).trim()).toLowerCase();
+  const executable = executableName(command);
   const children = String(childArguments);
   const childAgent = /freebuff/i.test(children) ? 'freebuff'
     : /codex/i.test(children) ? 'codex'
@@ -73,7 +77,13 @@ export function detectAgent(command, childArguments = '') {
   if (executable === 'claude') return 'claude';
   if (executable === 'opencode') return 'opencode';
   if (executable === 'codex') return 'codex';
-  if (executable === 'node' || executable === 'nodejs') return childAgent ?? 'other';
+  if (NODE_EXECUTABLES.has(executable)) return childAgent ?? 'other';
   if (['zsh', 'bash', 'fish'].includes(executable)) return childAgent ?? 'shell';
   return childAgent ?? 'other';
+}
+
+export function isAgentPane(command, childArguments = '') {
+  const executable = executableName(command);
+  if (AGENT_EXECUTABLES.has(executable)) return true;
+  return NODE_EXECUTABLES.has(executable) && AGENT_EXECUTABLES.has(detectAgent(command, childArguments));
 }

@@ -44,12 +44,6 @@ export async function loadConfig(configPath = 'config.json', { warn = console.wa
   for (const [key, value] of Object.entries({ largeImage: rawAssets.largeImage, largeText: rawAssets.largeText })) {
     if (typeof value === 'string' && value.trim()) assets[key] = value.trim();
   }
-  if (rawAssets.agents && typeof rawAssets.agents === 'object' && !Array.isArray(rawAssets.agents)) {
-    assets.agents = Object.fromEntries(Object.entries(rawAssets.agents)
-      .filter(([agent, value]) => ['claude', 'freebuff', 'opencode', 'codex'].includes(agent) && typeof value === 'string' && value.trim())
-      .map(([agent, value]) => [agent, value.trim()]));
-  }
-
   const rawProbe = raw.probe && typeof raw.probe === 'object' && !Array.isArray(raw.probe) ? raw.probe : {};
   const probe = {
     node: typeof rawProbe.node === 'string' && rawProbe.node.trim() ? rawProbe.node.trim() : 'node',

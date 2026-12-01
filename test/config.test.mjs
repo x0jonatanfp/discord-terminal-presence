@@ -15,15 +15,15 @@ async function withConfig(t, value) {
 
 const base = { applicationId: 'app-123', ssh: { host: 'remote.local', port: 22, user: 'tester' } };
 
-test('carga configuración y filtra/normaliza assets de agente', async (t) => {
+test('carga configuración y normaliza los assets de imagen', async (t) => {
   const config = await loadConfig(await withConfig(t, {
     ...base,
-    assets: { largeImage: ' terminal ', largeText: ' Terminal status ', agents: { claude: 'claude', freebuff: ' freebuff ', unknown: 'bad' } },
+    assets: { largeImage: ' terminal ', largeText: ' Terminal status ', agents: { claude: 'claude' } },
   }));
   assert.equal(config.applicationId, 'app-123');
   assert.equal(config.pollIntervalMs, 2000);
   assert.deepEqual(config.ssh, { binary: 'ssh.exe', host: 'remote.local', port: 22, user: 'tester' });
-  assert.deepEqual(config.assets, { largeImage: 'terminal', largeText: 'Terminal status', agents: { claude: 'claude', freebuff: 'freebuff' } });
+  assert.deepEqual(config.assets, { largeImage: 'terminal', largeText: 'Terminal status' });
 });
 
 test('rechaza applicationId vacío', async (t) => {

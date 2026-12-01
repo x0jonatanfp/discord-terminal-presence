@@ -4,32 +4,29 @@ import { readFile as nodeReadFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createProbeAdapters } from '../infrastructure/probe-adapters.mjs';
-import { detectAgent, detectWorking, parseClients, parseSessionPanes, readPanelState } from '../application/read-panel-state.mjs';
+import { detectAgent, detectWorking, isAgentPane, parseClients, parseSessionPanes } from '../domain/panel-state.mjs';
+import { readPanelState } from '../application/read-panel-state.mjs';
 
 const execFile = promisify(nodeExecFile);
 
-export { detectAgent, detectWorking, parseClients, parseSessionPanes };
+export { detectAgent, detectWorking, isAgentPane, parseClients, parseSessionPanes };
 
 export async function collectProbeState({
   execFile: injectedExecFile = execFile,
   readFile: injectedReadFile = nodeReadFile,
-  homeDir = process.env.HOME,
   presenceId = null,
 } = {}) {
-  if (!homeDir) throw new Error('No se pudo determinar HOME para ejecutar el probe.');
   const adapters = createProbeAdapters({ execFile: injectedExecFile, readFile: injectedReadFile });
-  return readPanelState({ presenceId, homeDir, ...adapters });
+  return readPanelState({ presenceId, ...adapters });
 }
 
 export async function watchProbeState({
   onState,
   collectState = collectProbeState,
   intervalMs = 250,
-  homeDir = process.env.HOME,
   ...options
 } = {}) {
   if (typeof onState !== 'function') throw new TypeError('onState es obligatorio.');
-  if (!homeDir) throw new Error('No se pudo determinar HOME para ejecutar el probe.');
   let last = null;
   let closed = false;
   let running = false;
@@ -41,7 +38,7 @@ export async function watchProbeState({
     running = true;
     let state;
     try {
-      state = await collectState({ ...options, homeDir });
+      state = await collectState(options);
     } catch (error) {
       state = { ok: false, error: error.message };
     } finally {
@@ -67,8 +64,6 @@ export async function watchProbeState({
   };
 }
 
-// Sin TTY, una caída de la conexión SSH no envía SIGHUP: solo cierra stdin/stdout.
-// Se escuchan ambos para que el probe no quede huérfano sondeando tmux para siempre.
 export function stopWhenDisconnected(stop, { stdin = process.stdin, stdout = process.stdout } = {}) {
   let done = false;
   const once = () => { if (!done) { done = true; stop(); } };
@@ -95,7 +90,7 @@ export async function main() {
       process.once('SIGINT', stop);
       return;
     }
-    const result = await collectProbeState(presenceId ? { presenceId } : {});
+    const result = await collectProbeState({ presenceId });
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

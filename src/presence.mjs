@@ -10,33 +10,37 @@ function truncateUtf8(value, maxBytes = 128) {
   return result;
 }
 
-const AGENT_LABELS = { claude: 'Claude', freebuff: 'Freebuff', opencode: 'OpenCode', codex: 'Codex' };
+function idleActivity(assets) {
+  const idle = { details: '💤 Idle', instance: false };
+  if (assets.largeImage) {
+    idle.assets = { large_image: assets.largeImage, large_text: 'Terminal' };
+  }
+  return idle;
+}
 
-function displayAgent(agent) {
-  return AGENT_LABELS[agent] ?? agent;
+function workingState(sessionsWorking) {
+  if (sessionsWorking === 0) return '💤 Idle';
+  return sessionsWorking === 1 ? '💻 Working..' : `💻 Working x${sessionsWorking}`;
 }
 
 export function buildActivity(state, assets = {}) {
-  if (state?.idle) {
-    const idle = { details: '💤 Idle', instance: false };
-    if (assets.largeImage) {
-      idle.assets = { large_image: assets.largeImage, large_text: 'Terminal' };
-    }
-    return idle;
+  if (state?.idle === true || state?.sessionsTotal === 0) return idleActivity(assets);
+
+  const { sessionsTotal, sessionsWorking, bootSeconds } = state ?? {};
+  if (!Number.isInteger(sessionsTotal) || sessionsTotal < 1) {
+    throw new TypeError('sessionsTotal debe ser un entero mayor o igual que 1.');
   }
-  const { session, agent, workspace, working, createdSeconds } = state ?? {};
-  if (![session, agent, workspace].every((value) => typeof value === 'string' && value.length > 0)) {
-    throw new TypeError('session, agent y workspace deben ser cadenas no vacías.');
+  if (!Number.isInteger(sessionsWorking) || sessionsWorking < 0 || sessionsWorking > sessionsTotal) {
+    throw new TypeError('sessionsWorking debe ser un entero entre 0 y sessionsTotal.');
   }
-  if (!Number.isSafeInteger(createdSeconds) || createdSeconds < 0) {
-    throw new TypeError('createdSeconds debe ser un entero no negativo.');
+  if (!Number.isInteger(bootSeconds) || bootSeconds < 0) {
+    throw new TypeError('bootSeconds debe ser un entero mayor o igual que 0.');
   }
 
-  const agentDisplay = displayAgent(agent);
   const activity = {
-    details: truncateUtf8(`${agentDisplay} · ${workspace}`),
-    state: working === true ? '💻 Working..' : '💤 Idle',
-    timestamps: { start: createdSeconds * 1000 },
+    details: truncateUtf8(`🧭 Orchestrating ${sessionsTotal} ${sessionsTotal === 1 ? 'front' : 'fronts'}`),
+    state: workingState(sessionsWorking),
+    timestamps: { start: bootSeconds * 1000 },
     instance: false,
   };
   if (assets.largeImage) {
@@ -44,9 +48,6 @@ export function buildActivity(state, assets = {}) {
       large_image: assets.largeImage,
       large_text: truncateUtf8(assets.largeText || 'Terminal'),
     };
-  }
-  if (assets.agents?.[agent]) {
-    activity.assets = { ...activity.assets, small_image: assets.agents[agent] };
   }
   return activity;
 }

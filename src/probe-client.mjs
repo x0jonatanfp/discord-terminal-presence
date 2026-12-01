@@ -13,15 +13,12 @@ export function parseProbeOutput(output) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('El probe remoto devolvió un JSON inválido.');
   if (state.ok !== true) throw new Error('El probe remoto informó ok distinto de true.');
   if (typeof state.idle !== 'boolean') throw new Error('El probe remoto no informó idle.');
-  if (!state.idle && (!state.session || !state.agent || !state.workspace || !state.workspacePath || typeof state.working !== 'boolean')) {
-    throw new Error('El probe remoto omitió campos obligatorios del panel activo.');
+  if (!state.idle && (!Number.isInteger(state.sessionsTotal) || !Number.isInteger(state.sessionsWorking) || !Number.isInteger(state.bootSeconds))) {
+    throw new Error('El probe remoto omitió los contadores de frentes o la hora de arranque del servidor.');
   }
   return state;
 }
 
-// El ssh.exe de Windows no cierra el proceso cuando stdout/stderr son tuberías,
-// aunque el comando remoto ya terminó. Se resuelve en cuanto llega la línea JSON
-// y se mata el cliente local; el probe remoto ya ha escrito todo lo necesario.
 export function runSshCommand(binary, args, { timeoutMs = 15000, spawn = nodeSpawn } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -70,8 +67,6 @@ export async function runProbe({ ssh, probe, presenceId, timeoutMs = 15000, run 
   return parseProbeOutput(stdout);
 }
 
-// Conexión SSH persistente: el probe remoto consulta tmux y emite una línea JSON
-// cuando cambia la actividad del panel, sin volver a conectar en cada ciclo.
 export function startProbeStream({ ssh, probe, presenceId, onState, onError, spawn = nodeSpawn } = {}) {
   const command = buildProbeCommand(probe, presenceId, { watch: true });
   const child = spawn(ssh.binary || 'ssh.exe', [

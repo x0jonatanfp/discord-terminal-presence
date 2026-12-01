@@ -1,10 +1,10 @@
 import { execFile as nodeExecFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile as nodeReadFile } from 'node:fs/promises';
-import path from 'node:path';
 
 const execFile = promisify(nodeExecFile);
-const BINARIES = { tmux: '/usr/bin/tmux', ps: '/usr/bin/ps', git: '/usr/bin/git' };
+const BINARIES = { tmux: '/usr/bin/tmux', ps: '/usr/bin/ps' };
+const PANE_FORMAT = '#{pane_id}\x1f#{session_name}\x1f#{window_index}.#{pane_index}\x1f#{window_name}\x1f#{pane_current_command}\x1f#{pane_title}\x1f#{pane_current_path}\x1f#{pane_pid}\x1f#{window_activity}\x1f#{window_active}\x1f#{pane_active}';
 
 function execute(binary, args, dependencies) {
   return dependencies.execFile(binary, args, {
@@ -23,9 +23,8 @@ export function createProbeAdapters({
     listClients() {
       return execute(BINARIES.tmux, ['list-clients', '-F', '#{client_activity}\x1f#{client_session}\x1f#{client_pid}\x1f#{client_flags}'], dependencies);
     },
-    sessionPanes(session) {
-      const format = '#{pane_id}\x1f#{session_name}\x1f#{window_index}.#{pane_index}\x1f#{window_name}\x1f#{pane_current_command}\x1f#{pane_title}\x1f#{pane_current_path}\x1f#{pane_pid}\x1f#{session_created}\x1f#{window_activity}\x1f#{window_active}\x1f#{pane_active}';
-      return execute(BINARIES.tmux, ['list-panes', '-s', '-t', session, '-F', format], dependencies);
+    allPanes() {
+      return execute(BINARIES.tmux, ['list-panes', '-a', '-F', PANE_FORMAT], dependencies);
     },
     capturePane(paneId) {
       return execute(BINARIES.tmux, ['capture-pane', '-p', '-t', paneId, '-S', '-12'], dependencies);
@@ -40,18 +39,14 @@ export function createProbeAdapters({
       return execute(BINARIES.ps, ['-o', 'args=', '--ppid', String(pid)], dependencies);
     },
   };
-  const git = {
-    async workspace(directory) {
-      try {
-        const root = (await execute(BINARIES.git, ['-C', directory, 'rev-parse', '--show-toplevel'], dependencies)).trim();
-        if (!root) return null;
-        let branch = null;
-        try { branch = (await execute(BINARIES.git, ['-C', root, 'branch', '--show-current'], dependencies)).trim() || null; }
-        catch { /* Detached HEAD o repositorio sin rama simbólica. */ }
-        const resolved = path.posix.resolve(root);
-        return { path: resolved, name: path.posix.basename(resolved), branch };
-      } catch { return null; }
+  const system = {
+    async bootSeconds() {
+      const stat = String(await dependencies.readFile('/proc/stat', 'utf8'));
+      const match = /^btime\s+(\d+)\r?$/m.exec(stat);
+      const seconds = match ? Number(match[1]) : NaN;
+      if (!Number.isSafeInteger(seconds) || seconds < 1) throw new Error('No se pudo leer btime de /proc/stat.');
+      return seconds;
     },
   };
-  return { tmux, processInspector, git };
+  return { tmux, processInspector, system };
 }

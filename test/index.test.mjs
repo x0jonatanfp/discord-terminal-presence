@@ -17,10 +17,7 @@ async function configFile(t, { sessionsDir } = {}) {
   return { file, dir };
 }
 
-const state = {
-  ok: true, idle: false, session: 'infra', agent: 'claude', title: 'Task', workspace: 'repo',
-  workspacePath: '/repo', branch: 'main', paneCwd: '/home/tester/Infra', working: true, createdSeconds: 10,
-};
+const state = { ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 1, bootSeconds: 1795911833 };
 
 function harness(
   states = [],
@@ -85,7 +82,7 @@ test('publica Working y pasa a Idle tras tres fallos del stream', async (t) => {
   h.options.configPath = (await configFile(t)).file;
   await run(h.options);
   assert.equal(h.sent.length, 2);
-  assert.equal(h.sent[0].details, 'Claude · repo');
+  assert.equal(h.sent[0].details, '🧭 Orchestrating 2 fronts');
   assert.equal(h.sent[0].state, '💻 Working..');
   assert.deepEqual(h.sent[1], { details: '💤 Idle', instance: false });
   assert.equal(h.logs.filter((line) => line.startsWith('Stream del probe')).length, 3);
@@ -170,7 +167,7 @@ test('con varias sesiones activas el watcher sigue publicando y termina con SIGI
 });
 
 test('un estado inválido del probe no mata el bucle', async (t) => {
-  const h = harness([{ ...state, createdSeconds: -1 }, state], { finishWhen: (activity) => activity.state === '💻 Working..' });
+  const h = harness([{ ...state, sessionsWorking: 5 }, state], { finishWhen: (activity) => activity.state === '💻 Working..' });
   h.options.configPath = (await configFile(t)).file;
   h.options.sleepFn = async () => {};
   await run(h.options);

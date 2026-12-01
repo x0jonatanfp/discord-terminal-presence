@@ -2,62 +2,73 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildActivity } from '../src/presence.mjs';
 
-const state = {
-  ok: true, idle: false, session: 'infra', agent: 'claude', title: '✳ Presencia de Discord con tmux',
-  workspace: 'discord-terminal-presence', working: true, createdSeconds: 1792793171,
-};
+const fronts = { ok: true, idle: false, sessionsTotal: 12, sessionsWorking: 3, bootSeconds: 1795911833 };
 const assets = { largeImage: 'terminal', largeText: 'tmux on remote', agents: { claude: 'claude', freebuff: 'freebuff' } };
 
-test('construye tarjeta Working con la primera línea de agente y workspace', () => {
-  assert.deepEqual(buildActivity(state, assets), {
-    details: 'Claude · discord-terminal-presence',
-    state: '💻 Working..',
-    timestamps: { start: 1792793171000 },
+test('pinta el total de frentes y cuántos trabajan ahora', () => {
+  assert.deepEqual(buildActivity(fronts, assets), {
+    details: '🧭 Orchestrating 12 fronts',
+    state: '💻 Working x3',
+    timestamps: { start: 1795911833000 },
     instance: false,
-    assets: { large_image: 'terminal', large_text: 'tmux on remote', small_image: 'claude' },
+    assets: { large_image: 'terminal', large_text: 'tmux on remote' },
   });
 });
 
-test('la segunda línea solo distingue Working e Idle y no publica tools ni texto privado', () => {
-  assert.equal(buildActivity({ ...state, working: true, tool: 'Read', title: 'secreto' }, {}).state, '💻 Working..');
-  assert.equal(buildActivity({ ...state, working: true, tool: 'Edit' }, {}).state, '💻 Working..');
-  assert.equal(buildActivity({ ...state, working: false, tool: 'Bash' }, {}).state, '💤 Idle');
-  assert.equal(buildActivity({ ...state, working: undefined }, {}).state, '💤 Idle');
-  const activity = buildActivity({ ...state, title: 'secreto /ruta/privada', toolTarget: 'Bearer SECRET', working: true }, {});
-  assert.doesNotMatch(JSON.stringify(activity), /secreto|privada|Bearer|SECRET/);
+test('la segunda línea distingue Working.. con uno, Idle con ninguno y Working xN con varios', () => {
+  assert.equal(buildActivity({ ...fronts, sessionsWorking: 1 }, assets).state, '💻 Working..');
+  assert.equal(buildActivity({ ...fronts, sessionsWorking: 2 }, assets).state, '💻 Working x2');
+  assert.equal(buildActivity({ ...fronts, sessionsWorking: 0 }, assets).state, '💤 Idle');
+  assert.equal(buildActivity({ ...fronts, sessionsWorking: 0 }, assets).details, '🧭 Orchestrating 12 fronts');
 });
 
-test('mapea agentes conocidos y conserva solo los assets de imagen opcionales', () => {
-  for (const [agent, label, image] of [['freebuff', 'Freebuff', 'freebuff'], ['opencode', 'OpenCode', undefined], ['codex', 'Codex', undefined]]) {
-    const activity = buildActivity({ ...state, agent, workspace: 'repo', working: false }, assets);
-    assert.equal(activity.details, `${label} · repo`);
-    assert.equal(activity.state, '💤 Idle');
-    assert.equal(activity.assets.large_text, 'tmux on remote');
-    assert.equal(activity.assets.small_image, image);
-    assert.equal(Object.hasOwn(activity.assets, 'small_text'), false);
-  }
-});
-
-test('agente desconocido no expone command ni session en la tarjeta', () => {
-  const activity = buildActivity({ ...state, agent: 'other', command: 'secreto-command', session: '/ruta/privada', workspace: 'repo', working: false }, { largeImage: 'terminal', largeText: 'Terminal' });
-  assert.deepEqual(activity, {
-    details: 'other · repo', state: '💤 Idle', timestamps: { start: 1792793171000 }, instance: false,
-    assets: { large_image: 'terminal', large_text: 'Terminal' },
+test('un único frente conserva la forma y se escribe en singular', () => {
+  assert.deepEqual(buildActivity({ ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: 1795911833 }, {}), {
+    details: '🧭 Orchestrating 1 front', state: '💻 Working..', timestamps: { start: 1795911833000 }, instance: false,
   });
+  assert.equal(buildActivity({ ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 0, bootSeconds: 1795911833 }, {}).details, '🧭 Orchestrating 1 front');
 });
 
-test('trunca texto a 128 bytes sin partir UTF-8 y muestra Idle sin sesión tmux', () => {
-  const activity = buildActivity({ ...state, workspace: '界'.repeat(100), working: true }, assets);
-  assert.ok(Buffer.byteLength(activity.details, 'utf8') <= 128);
-  assert.doesNotMatch(activity.details, /�/);
+test('sin frentes u idle publica la tarjeta Idle de siempre', () => {
   assert.deepEqual(buildActivity({ idle: true }), { details: '💤 Idle', instance: false });
   assert.deepEqual(buildActivity({ idle: true }, { largeImage: 'terminal' }), {
     details: '💤 Idle', instance: false,
     assets: { large_image: 'terminal', large_text: 'Terminal' },
   });
+  assert.deepEqual(buildActivity({ ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0 }, assets), {
+    details: '💤 Idle', instance: false,
+    assets: { large_image: 'terminal', large_text: 'Terminal' },
+  });
+  assert.equal(Object.hasOwn(buildActivity({ ok: true, idle: true, bootSeconds: 1795911833 }), 'timestamps'), false);
 });
 
-test('rechaza estado sin los campos obligatorios', () => {
-  assert.throws(() => buildActivity({ ...state, createdSeconds: -1 }), /createdSeconds/);
-  assert.throws(() => buildActivity({ ...state, session: '' }), /session, agent y workspace/);
+test('solo publica los contadores y la hora de arranque, sin agente, sesión ni texto', () => {
+  const activity = buildActivity({
+    ...fronts, session: 'infra', agent: 'claude', workspace: 'privado', title: 'secreto',
+  }, assets);
+  assert.doesNotMatch(JSON.stringify(activity), /infra|claude|privado|secreto/);
+  assert.deepEqual(activity.timestamps, { start: 1795911833000 });
+});
+
+test('no añade miniatura de agente aunque los assets la traigan', () => {
+  const activity = buildActivity(fronts, assets);
+  assert.equal(Object.hasOwn(activity.assets, 'small_image'), false);
+});
+
+test('trunca el tooltip a 128 bytes sin partir UTF-8', () => {
+  const activity = buildActivity(fronts, { largeImage: 'terminal', largeText: '界'.repeat(100) });
+  assert.ok(Buffer.byteLength(activity.assets.large_text, 'utf8') <= 128);
+  assert.doesNotMatch(activity.assets.large_text, /�/);
+});
+
+test('rechaza contadores imposibles', () => {
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 4 }), /sessionsWorking/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: -1 }), /sessionsWorking/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1.5 }), /sessionsWorking/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: -1, sessionsWorking: 0 }), /sessionsTotal/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 2.5, sessionsWorking: 0 }), /sessionsTotal/);
+  assert.throws(() => buildActivity({ idle: false }), /sessionsTotal/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1 }), /bootSeconds/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1, bootSeconds: -1 }), TypeError);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1, bootSeconds: 1.5 }), /bootSeconds/);
 });
