@@ -29,13 +29,19 @@ test('un único frente conserva la forma y se escribe en singular', () => {
   assert.equal(buildActivity({ ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 0, bootSeconds: 1795911833 }, {}).details, '🧭 Orchestrating 1 front');
 });
 
-test('sin frentes u idle publica la tarjeta Idle de siempre', () => {
-  assert.deepEqual(buildActivity({ idle: true }), { details: '💤 Idle', instance: false });
-  assert.deepEqual(buildActivity({ idle: true }, { largeImage: 'terminal' }), {
-    details: '💤 Idle', instance: false,
+test('sin sesiones de tmux publica Idle con el cronómetro del uptime', () => {
+  assert.deepEqual(buildActivity({ ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0, bootSeconds: 1795911833 }, {}), {
+    details: '💤 Idle', instance: false, timestamps: { start: 1795911833000 },
+  });
+  assert.deepEqual(buildActivity({ ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0, bootSeconds: 1795911833 }, assets), {
+    details: '💤 Idle', instance: false, timestamps: { start: 1795911833000 },
     assets: { large_image: 'terminal', large_text: 'Terminal' },
   });
-  assert.deepEqual(buildActivity({ ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0 }, assets), {
+});
+
+test('un estado idle sin sonda no lleva cronómetro', () => {
+  assert.deepEqual(buildActivity({ idle: true }), { details: '💤 Idle', instance: false });
+  assert.deepEqual(buildActivity({ idle: true }, { largeImage: 'terminal' }), {
     details: '💤 Idle', instance: false,
     assets: { large_image: 'terminal', large_text: 'Terminal' },
   });
@@ -65,9 +71,10 @@ test('rechaza contadores imposibles', () => {
   assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 4 }), /sessionsWorking/);
   assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: -1 }), /sessionsWorking/);
   assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1.5 }), /sessionsWorking/);
-  assert.throws(() => buildActivity({ idle: false, sessionsTotal: -1, sessionsWorking: 0 }), /sessionsTotal/);
-  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 2.5, sessionsWorking: 0 }), /sessionsTotal/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: -1, sessionsWorking: 0, bootSeconds: 1 }), /sessionsTotal/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 2.5, sessionsWorking: 0, bootSeconds: 1 }), /sessionsTotal/);
   assert.throws(() => buildActivity({ idle: false }), /sessionsTotal/);
+  assert.throws(() => buildActivity({ idle: false, sessionsTotal: 0, sessionsWorking: 0 }), /bootSeconds/);
   assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1 }), /bootSeconds/);
   assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1, bootSeconds: -1 }), TypeError);
   assert.throws(() => buildActivity({ idle: false, sessionsTotal: 3, sessionsWorking: 1, bootSeconds: 1.5 }), /bootSeconds/);

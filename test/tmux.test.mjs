@@ -1,24 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgentPane, parseClients, parseSessionPanes } from '../probe/state.mjs';
+import { isAgentPane, parseSessionPanes } from '../probe/state.mjs';
 
 const SEP = '\x1f';
 const paneLine = (...fields) => fields.join(SEP);
-
-test('parsea clientes tmux e ignora filas malformadas', () => {
-  assert.deepEqual(parseClients('malformado\n10\x1fold\x1f101\nabc\x1fbad\n25\x1fcurrent\x1f202\n'), [
-    { activity: 10, session: 'old', pid: 101, focused: false },
-    { activity: 25, session: 'current', pid: 202, focused: false },
-  ]);
-  assert.deepEqual(parseClients('1\x1folder\x1f101\n2\x1fnewer\x1f202\n'), [
-    { activity: 1, session: 'older', pid: 101, focused: false },
-    { activity: 2, session: 'newer', pid: 202, focused: false },
-  ]);
-});
-
-test('lista vacía devuelve un array vacío', () => {
-  assert.deepEqual(parseClients(''), []);
-});
 
 test('parsea los paneles con su actividad de ventana y las marcas de activo', () => {
   const output = [

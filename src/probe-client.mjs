@@ -1,9 +1,8 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 
-export function buildProbeCommand({ node = 'node', scriptPath }, presenceId, { watch = false } = {}) {
+export function buildProbeCommand({ node = 'node', scriptPath }, { watch = false } = {}) {
   if (typeof scriptPath !== 'string' || !scriptPath.trim()) throw new TypeError('probe.scriptPath es obligatorio.');
-  const base = `${node} ${scriptPath}${watch ? ' --watch' : ''}`;
-  return presenceId ? `${base} --presence-id ${presenceId}` : base;
+  return `${node} ${scriptPath}${watch ? ' --watch' : ''}`;
 }
 
 export function parseProbeOutput(output) {
@@ -54,8 +53,8 @@ export function runSshCommand(binary, args, { timeoutMs = 15000, spawn = nodeSpa
   });
 }
 
-export async function runProbe({ ssh, probe, presenceId, timeoutMs = 15000, run = runSshCommand } = {}) {
-  const command = buildProbeCommand(probe, presenceId);
+export async function runProbe({ ssh, probe, timeoutMs = 15000, run = runSshCommand } = {}) {
+  const command = buildProbeCommand(probe);
   const stdout = await run(ssh.binary || 'ssh.exe', [
     '-o', 'BatchMode=yes',
     '-o', 'ConnectTimeout=5',
@@ -67,8 +66,8 @@ export async function runProbe({ ssh, probe, presenceId, timeoutMs = 15000, run 
   return parseProbeOutput(stdout);
 }
 
-export function startProbeStream({ ssh, probe, presenceId, onState, onError, spawn = nodeSpawn } = {}) {
-  const command = buildProbeCommand(probe, presenceId, { watch: true });
+export function startProbeStream({ ssh, probe, onState, onError, spawn = nodeSpawn } = {}) {
+  const command = buildProbeCommand(probe, { watch: true });
   const child = spawn(ssh.binary || 'ssh.exe', [
     '-o', 'BatchMode=yes',
     '-o', 'ConnectTimeout=5',

@@ -20,8 +20,7 @@ function fakeChild() {
 
 test('construye el comando del probe en remoto', () => {
   assert.equal(buildProbeCommand(probe), '/usr/bin/node /home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs');
-  assert.equal(buildProbeCommand(probe, 'abc-123'), '/usr/bin/node /home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs --presence-id abc-123');
-  assert.equal(buildProbeCommand(probe, 'abc-123', { watch: true }), '/usr/bin/node /home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs --watch --presence-id abc-123');
+  assert.equal(buildProbeCommand(probe, { watch: true }), '/usr/bin/node /home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs --watch');
   assert.throws(() => buildProbeCommand({}), /scriptPath/);
 });
 
@@ -30,7 +29,7 @@ test('el stream parsea líneas NDJSON y las entrega en cuanto llegan', () => {
   const received = [];
   const errors = [];
   const stream = startProbeStream({
-    ssh, probe, presenceId: 'abc',
+    ssh, probe,
     spawn: () => child,
     onState: (state) => received.push(state),
     onError: (error) => errors.push(error),

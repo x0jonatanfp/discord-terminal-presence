@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectAgent, detectWorking, parseClients, parseSessionPanes, collectProbeState, watchProbeState, stopWhenDisconnected } from '../probe/state.mjs';
+import {
+  detectAgent, detectWorking, parseSessionPanes, collectProbeState, watchProbeState,
+  stopWhenDisconnected, parseProbeArguments, main,
+} from '../probe/state.mjs';
 import { createProbeAdapters } from '../infrastructure/probe-adapters.mjs';
 
-function fakeProbe({ command = 'claude', title = 'Task title', capture = '', cwd = '/workspace/repo', presenceId = 'wanted' } = {}) {
+function fakeProbe({ command = 'claude', title = 'Task title', capture = '', cwd = '/workspace/repo' } = {}) {
   const calls = [];
   const execFile = async (binary, args) => {
     calls.push({ binary, args });
-    if (binary.endsWith('/tmux') && args[0] === 'list-clients') return { stdout: '10\x1fold\x1f101\n20\x1finfra\x1f202\n' };
     if (binary.endsWith('/tmux') && args[0] === 'list-panes') {
       return { stdout: `%18\x1finfra\x1f1.1\x1feditor\x1f${command}\x1f${title}\x1f${cwd}\x1f123\x1f1793024400\x1f1\x1f1` };
     }
@@ -16,21 +18,20 @@ function fakeProbe({ command = 'claude', title = 'Task title', capture = '', cwd
     throw new Error(`unexpected ${binary} ${args.join(' ')}`);
   };
   const readFile = async (file) => {
-    if (file === '/proc/101/environ') return 'PRESENCE_ID=other\0';
-    if (file === '/proc/202/environ') return `PRESENCE_ID=${presenceId}\0`;
     if (file === '/proc/stat') return 'cpu  1 2 3\nbtime 1795911833\nprocesses 9\n';
     throw new Error(`unexpected file ${file}`);
   };
   return { execFile, readFile, calls };
 }
 
-test('parsea clientes y campos de los paneles', () => {
-  assert.deepEqual(parseClients('bad\n10\x1fold\x1f101\n20\x1finfra\x1f202\x1fattached,focused,UTF-8\n30\x1fx\x1f303\x1fattached,UTF-8'), [
-    { activity: 10, session: 'old', pid: 101, focused: false },
-    { activity: 20, session: 'infra', pid: 202, focused: true },
-    { activity: 30, session: 'x', pid: 303, focused: false },
-  ]);
-  assert.deepEqual(parseClients(''), []);
+function failingTmux(stderr) {
+  return async (binary) => {
+    if (binary.endsWith('/tmux')) throw Object.assign(new Error('tmux failed'), { stderr });
+    return { stdout: '' };
+  };
+}
+
+test('parsea los campos de los paneles', () => {
   assert.deepEqual(parseSessionPanes('%18\x1finfra\x1f1.1\x1feditor\x1fclaude\x1fTask\x1f/tmp/repo\x1f123\x1f1792793200\x1f1\x1f1'), [{
     paneId: '%18', session: 'infra', pane: '1.1', window: 'editor', command: 'claude', title: 'Task',
     paneCwd: '/tmp/repo', panePid: 123,
@@ -80,7 +81,7 @@ test('detecta señales TUI actuales y descarta historial anterior a Worked for/C
   assert.equal(detectWorking('\u001b[32m⠋ Working...\u001b[0m'), true);
 });
 
-test('probe cuenta como frente el panel-agente del host y si trabaja', async () => {
+test('probe cuenta el panel-agente del host y si trabaja', async () => {
   const cases = [
     ['claude', '✳ Thinking…', true],
     ['node', 'Esc to interrupt', true],
@@ -89,30 +90,31 @@ test('probe cuenta como frente el panel-agente del host y si trabaja', async () 
   ];
   for (const [command, capture, working] of cases) {
     const fake = fakeProbe({ command, capture });
-    const state = await collectProbeState({ ...fake, presenceId: 'wanted' });
+    const state = await collectProbeState(fake);
     assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 1, sessionsWorking: working ? 1 : 0, bootSeconds: 1795911833 });
     assert.ok(fake.calls.some(({ args }) => args[0] === 'capture-pane' && args.includes('%18')));
   }
 });
 
-test('probe devuelve idle sin clientes y no consulta captura', async () => {
-  const calls = [];
-  const state = await collectProbeState({ execFile: async (binary, args) => {
-    calls.push(args[0]);
-    return { stdout: '' };
-  } });
-  assert.deepEqual(state, { ok: true, idle: true });
-  assert.deepEqual(calls, ['list-clients']);
+test('sin servidor de tmux la sonda informa cero frentes con la hora de arranque', async () => {
+  for (const stderr of [
+    'no server running on /tmp/tmux-1000/default',
+    'error connecting to /tmp/tmux-1000/default (No such file or directory)',
+  ]) {
+    const state = await collectProbeState({ execFile: failingTmux(stderr), readFile: fakeProbe().readFile });
+    assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0, bootSeconds: 1795911833 });
+  }
+});
+
+test('un error de tmux distinto de servidor ausente se propaga', async () => {
+  await assert.rejects(
+    collectProbeState({ execFile: failingTmux('cannot find terminal'), readFile: fakeProbe().readFile }),
+    /tmux failed/,
+  );
   await assert.rejects(collectProbeState({ execFile: async (binary) => {
     if (binary.endsWith('/tmux')) throw new Error('tmux unavailable');
     return { stdout: '' };
   } }), /tmux unavailable/);
-});
-
-test('el probe filtra clientes por PRESENCE_ID', async () => {
-  const fake = fakeProbe({ capture: 'plain', presenceId: 'wanted' });
-  const state = await collectProbeState({ ...fake, presenceId: 'missing' });
-  assert.deepEqual(state, { ok: true, idle: true });
 });
 
 test('watchProbeState emite solo cambios TUI y deja de emitir al detenerse', async () => {
@@ -151,6 +153,20 @@ test('adapter lista todos los paneles del host con la actividad de su ventana', 
   assert.match(invocation.args[3], /#\{window_activity\}.#\{window_active\}.#\{pane_active\}$/);
 });
 
+test('adapter traduce servidor tmux ausente a cero paneles y propaga otros errores', async () => {
+  for (const stderr of [
+    'no server running on /tmp/tmux-1000/default',
+    'error connecting to /tmp/tmux-1000/default (No such file or directory)',
+  ]) {
+    const { tmux } = createProbeAdapters({ execFile: failingTmux(stderr) });
+    assert.equal(await tmux.allPanes(), '');
+  }
+  const { tmux } = createProbeAdapters({ execFile: failingTmux('protocol error') });
+  await assert.rejects(tmux.allPanes(), /tmux failed/);
+  const noStderr = createProbeAdapters({ execFile: async () => { throw new Error('spawn tmux ENOENT'); } }).tmux;
+  await assert.rejects(noStderr.allPanes(), /spawn tmux ENOENT/);
+});
+
 test('adapter lee la hora de arranque de btime en /proc/stat', async () => {
   let readPath;
   const { system } = createProbeAdapters({
@@ -178,6 +194,25 @@ test('adapter captura solo las últimas líneas con tmux capture-pane -p', async
   assert.equal(await tmux.capturePane('%18'), 'captured panel\n');
   assert.deepEqual(invocation.args, ['capture-pane', '-p', '-t', '%18', '-S', '-12']);
   assert.equal(invocation.options.encoding, 'utf8');
+});
+
+test('parseProbeArguments solo acepta --watch', () => {
+  assert.deepEqual(parseProbeArguments([]), { watch: false });
+  assert.deepEqual(parseProbeArguments(['--watch']), { watch: true });
+  assert.throws(() => parseProbeArguments(['--presence-id', 'abc']), /--presence-id/);
+  assert.throws(() => parseProbeArguments(['--watch', '--otra']), /--otra/);
+});
+
+test('main rechaza el antiguo --presence-id sin ejecutar la sonda', async () => {
+  const errors = [];
+  const previousExitCode = process.exitCode;
+  await main({
+    argv: ['--presence-id', 'abc'],
+    stdout: { write() {} },
+    stderr: { write: (text) => errors.push(text) },
+  });
+  process.exitCode = previousExitCode;
+  assert.match(errors.join(''), /--presence-id/);
 });
 
 test('stopWhenDisconnected detiene el probe al cerrarse stdin, stdout o ante EPIPE, una sola vez', async () => {

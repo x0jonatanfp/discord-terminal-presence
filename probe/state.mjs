@@ -4,20 +4,24 @@ import { readFile as nodeReadFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createProbeAdapters } from '../infrastructure/probe-adapters.mjs';
-import { detectAgent, detectWorking, isAgentPane, parseClients, parseSessionPanes } from '../domain/panel-state.mjs';
+import { detectAgent, detectWorking, isAgentPane, parseSessionPanes } from '../domain/panel-state.mjs';
 import { readPanelState } from '../application/read-panel-state.mjs';
 
 const execFile = promisify(nodeExecFile);
 
-export { detectAgent, detectWorking, isAgentPane, parseClients, parseSessionPanes };
+export { detectAgent, detectWorking, isAgentPane, parseSessionPanes };
 
 export async function collectProbeState({
   execFile: injectedExecFile = execFile,
   readFile: injectedReadFile = nodeReadFile,
-  presenceId = null,
 } = {}) {
-  const adapters = createProbeAdapters({ execFile: injectedExecFile, readFile: injectedReadFile });
-  return readPanelState({ presenceId, ...adapters });
+  return readPanelState(createProbeAdapters({ execFile: injectedExecFile, readFile: injectedReadFile }));
+}
+
+export function parseProbeArguments(argv) {
+  const unsupported = argv.find((argument) => argument.startsWith('--') && argument !== '--watch');
+  if (unsupported) throw new Error(`Argumento no soportado: ${unsupported}.`);
+  return { watch: argv.includes('--watch') };
 }
 
 export async function watchProbeState({
@@ -73,16 +77,12 @@ export function stopWhenDisconnected(stop, { stdin = process.stdin, stdout = pro
   stdin.resume();
 }
 
-export async function main() {
+export async function main({ argv = process.argv.slice(2), stdout = process.stdout, stderr = process.stderr } = {}) {
   try {
-    const args = process.argv.slice(2);
-    const index = args.indexOf('--presence-id');
-    const presenceId = index === -1 ? null : args[index + 1];
-    if (index !== -1 && !presenceId) throw new Error('Falta el valor de --presence-id.');
-    if (args.includes('--watch')) {
+    const { watch } = parseProbeArguments(argv);
+    if (watch) {
       const watcher = await watchProbeState({
-        presenceId,
-        onState: (state) => process.stdout.write(`${JSON.stringify(state)}\n`),
+        onState: (state) => stdout.write(`${JSON.stringify(state)}\n`),
       });
       const stop = () => { watcher.stop(); process.exit(0); };
       stopWhenDisconnected(stop);
@@ -90,10 +90,10 @@ export async function main() {
       process.once('SIGINT', stop);
       return;
     }
-    const result = await collectProbeState({ presenceId });
-    process.stdout.write(`${JSON.stringify(result)}\n`);
+    const result = await collectProbeState();
+    stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
-    process.stderr.write(`${error.message}\n`);
+    stderr.write(`${error.message}\n`);
     process.exitCode = 1;
   }
 }

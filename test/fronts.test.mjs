@@ -12,19 +12,14 @@ function paneLine({ paneId, session, command = 'claude', title = '', panePid = 1
   ].join(SEP);
 }
 
-function fakeSystem({ clients = [], panes = [], allPanesError = null } = {}) {
+function fakeSystem({ panes = [], allPanesError = null } = {}) {
   const captures = [];
   const inspectedChildren = [];
-  const inspectedEnvironments = [];
   const calls = { allPanes: 0, bootSeconds: 0 };
   const knownPanes = panes.map((pane, index) => ({ panePid: 100 + index, ...pane }));
-  const environments = new Map(clients.map((client) => [client.pid, [`PRESENCE_ID=${client.presenceId}`]]));
   const children = new Map(knownPanes.map((pane) => [pane.panePid, pane.childArguments ?? '']));
   const captureById = new Map(knownPanes.map((pane) => [pane.paneId, pane.capture]));
   const tmux = {
-    async listClients() {
-      return clients.map((client) => `${client.activity ?? 10}${SEP}${client.session}${SEP}${client.pid}${SEP}attached`).join('\n');
-    },
     async allPanes() {
       calls.allPanes += 1;
       if (allPanesError) throw allPanesError;
@@ -38,10 +33,6 @@ function fakeSystem({ clients = [], panes = [], allPanesError = null } = {}) {
     },
   };
   const processInspector = {
-    async readEnvironment(pid) {
-      inspectedEnvironments.push(pid);
-      return environments.get(pid) ?? [];
-    },
     async childArguments(pid) {
       inspectedChildren.push(pid);
       return children.get(pid) ?? '';
@@ -53,46 +44,64 @@ function fakeSystem({ clients = [], panes = [], allPanesError = null } = {}) {
       return BOOT_SECONDS;
     },
   };
-  return { tmux, processInspector, system, calls, captures, inspectedChildren, inspectedEnvironments };
+  return { tmux, processInspector, system, calls, captures, inspectedChildren };
 }
 
-const attachedClient = { pid: 1, session: 'alpha', presenceId: 'id-alpha' };
-
-test('cuenta frentes y frentes trabajando en todas las sesiones, no solo en la conectada', async () => {
+test('cuenta frentes de todas las sesiones y no necesita clientes de tmux', async () => {
   const system = fakeSystem({
-    clients: [attachedClient],
     panes: [
       { paneId: '%a1', session: 'alpha' },
       { paneId: '%b1', session: 'beta', capture: '✳ Thinking…' },
       { paneId: '%c1', session: 'gamma' },
     ],
   });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), {
+  assert.deepEqual(await readPanelState(system), {
     ok: true, idle: false, sessionsTotal: 3, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
 });
 
-test('una sesión con solo zsh y sudo no es un frente', async () => {
+test('una sesión sin agente suma como frente aunque no trabaje', async () => {
   const system = fakeSystem({
-    clients: [attachedClient],
     panes: [
-      { paneId: '%a1', session: 'alpha', command: 'zsh' },
-      { paneId: '%b1', session: 'beta', command: 'sudo' },
+      { paneId: '%a1', session: 'alpha' },
+      { paneId: '%b1', session: 'beta', command: 'vim' },
     ],
   });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), { ok: true, idle: true });
+  assert.deepEqual(await readPanelState(system), {
+    ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 0, bootSeconds: BOOT_SECONDS,
+  });
+  assert.deepEqual(system.captures, ['%a1']);
+});
+
+test('una sesión con solo zsh y sudo es un frente', async () => {
+  const system = fakeSystem({
+    panes: [
+      { paneId: '%a1', session: 'alpha', command: 'zsh' },
+      { paneId: '%a2', session: 'alpha', command: 'sudo' },
+    ],
+  });
+  assert.deepEqual(await readPanelState(system), {
+    ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 0, bootSeconds: BOOT_SECONDS,
+  });
   assert.deepEqual(system.captures, []);
 });
 
-test('un panel node sin hijo de agente no se cuenta ni se captura', async () => {
+test('sin ningún panel en el host devuelve cero frentes con la hora de arranque', async () => {
+  const system = fakeSystem();
+  assert.deepEqual(await readPanelState(system), {
+    ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0, bootSeconds: BOOT_SECONDS,
+  });
+  assert.deepEqual(system.captures, []);
+});
+
+test('un panel node sin hijo de agente no se captura ni cuenta como trabajo', async () => {
   const system = fakeSystem({
-    clients: [attachedClient],
     panes: [
       { paneId: '%a1', session: 'alpha', capture: '⠋ Working' },
       { paneId: '%a2', session: 'alpha', command: 'node', panePid: 20, childArguments: 'node server.js' },
     ],
   });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), {
+  assert.deepEqual(await readPanelState(system), {
     ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, ['%a1']);
@@ -101,10 +110,9 @@ test('un panel node sin hijo de agente no se cuenta ni se captura', async () => 
 
 test('un panel node con hijo freebuff cuenta como agente', async () => {
   const system = fakeSystem({
-    clients: [attachedClient],
     panes: [{ paneId: '%a1', session: 'alpha', command: 'node', childArguments: 'node /x/freebuff/index.js', capture: '⠋ Working' }],
   });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), {
+  assert.deepEqual(await readPanelState(system), {
     ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, ['%a1']);
@@ -112,21 +120,20 @@ test('un panel node con hijo freebuff cuenta como agente', async () => {
 
 test('dos paneles trabajando en la misma sesión cuentan como un frente trabajando', async () => {
   const system = fakeSystem({
-    clients: [attachedClient],
     panes: [
       { paneId: '%a1', session: 'alpha', capture: '⠋ Working' },
       { paneId: '%a2', session: 'alpha', capture: '✳ Thinking…' },
     ],
   });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), {
+  assert.deepEqual(await readPanelState(system), {
     ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
 });
 
 test('con más de 32 paneles-agente captura 32 y sessionsTotal cuenta todas las sesiones', async () => {
   const panes = Array.from({ length: 40 }, (_, index) => ({ paneId: `%p${index}`, session: `s${index}` }));
-  const system = fakeSystem({ clients: [attachedClient], panes });
-  const state = await readPanelState({ ...system, presenceId: 'id-alpha' });
+  const system = fakeSystem({ panes });
+  const state = await readPanelState(system);
   assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 40, sessionsWorking: 0, bootSeconds: BOOT_SECONDS });
   assert.equal(system.captures.length, 32);
   assert.equal(new Set(system.captures).size, 32);
@@ -134,58 +141,20 @@ test('con más de 32 paneles-agente captura 32 y sessionsTotal cuenta todas las 
 
 test('un capturePane que falla cuenta como no trabajando y no rompe el ciclo', async () => {
   const system = fakeSystem({
-    clients: [attachedClient],
     panes: [
       { paneId: '%a1', session: 'alpha', capture: new Error('panel desaparecido') },
       { paneId: '%b1', session: 'beta', capture: '⠋ Working' },
     ],
   });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), {
+  assert.deepEqual(await readPanelState(system), {
     ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
 });
 
-test('sin clientes que coincidan con el PRESENCE_ID devuelve idle sin consultar paneles', async () => {
-  const system = fakeSystem({
-    clients: [{ pid: 1, session: 'alpha', presenceId: 'otro' }],
-    panes: [{ paneId: '%a1', session: 'alpha', capture: '⠋ Working' }],
-  });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), { ok: true, idle: true });
-  assert.equal(system.calls.allPanes, 0);
-  assert.deepEqual(system.captures, []);
-});
-
-test('sin ningún panel-agente en el host devuelve idle', async () => {
-  const system = fakeSystem({
-    clients: [attachedClient],
-    panes: [{ paneId: '%a1', session: 'alpha', command: 'vim' }],
-  });
-  assert.deepEqual(await readPanelState({ ...system, presenceId: 'id-alpha' }), { ok: true, idle: true });
-});
-
 test('un error de tmux list-panes -a se propaga', async () => {
-  const system = fakeSystem({ clients: [attachedClient], allPanesError: new Error('tmux list-panes falló') });
-  await assert.rejects(readPanelState({ ...system, presenceId: 'id-alpha' }), /tmux list-panes falló/);
-});
-
-test('sin presenceId cuenta todos los clientes sin leer su entorno', async () => {
-  const system = fakeSystem({
-    clients: [{ pid: 1, session: 'alpha', presenceId: 'cualquiera' }],
-    panes: [{ paneId: '%a1', session: 'alpha', capture: '⠋ Working' }],
-  });
-  assert.deepEqual(await readPanelState({ ...system }), {
-    ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
-  });
-  assert.deepEqual(system.inspectedEnvironments, []);
-});
-
-test('una tarjeta Idle no lee /proc/stat', async () => {
-  const noPanes = fakeSystem({ clients: [attachedClient], panes: [{ paneId: '%a1', session: 'alpha', command: 'vim' }] });
-  assert.deepEqual(await readPanelState({ ...noPanes, presenceId: 'id-alpha' }), { ok: true, idle: true });
-  assert.equal(noPanes.calls.bootSeconds, 0);
-  const noClient = fakeSystem();
-  assert.deepEqual(await readPanelState({ ...noClient, presenceId: 'id-alpha' }), { ok: true, idle: true });
-  assert.equal(noClient.calls.bootSeconds, 0);
+  const system = fakeSystem({ allPanesError: new Error('tmux list-panes falló') });
+  await assert.rejects(readPanelState(system), /tmux list-panes falló/);
+  assert.equal(system.calls.bootSeconds, 0);
 });
 
 test('readFronts prioriza la ventana activa y después la actividad más reciente al recortar', async () => {

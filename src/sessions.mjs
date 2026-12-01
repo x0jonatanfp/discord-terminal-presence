@@ -92,13 +92,6 @@ export async function listLiveSessions(sessionsDir, options = {}) {
   return (await listLiveSessionRecords(sessionsDir, options)).map((record) => record.pid);
 }
 
-// El probe elige entre todas las pestañas vivas; la lista ordenada evita reiniciar el stream sin cambios reales.
-export async function livePresenceIds(sessionsDir, options = {}) {
-  const records = await listLiveSessionRecords(sessionsDir, options);
-  const ids = [...new Set(records.map((record) => record.presenceId).filter((id) => typeof id === 'string' && id))];
-  return ids.length ? ids.sort().join(',') : null;
-}
-
 async function readLock(lockPath) {
   lockPath = nativePath(lockPath);
   try {

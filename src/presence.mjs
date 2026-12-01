@@ -10,8 +10,9 @@ function truncateUtf8(value, maxBytes = 128) {
   return result;
 }
 
-function idleActivity(assets) {
+function idleActivity(assets, timestamps) {
   const idle = { details: '💤 Idle', instance: false };
+  if (timestamps) idle.timestamps = timestamps;
   if (assets.largeImage) {
     idle.assets = { large_image: assets.largeImage, large_text: 'Terminal' };
   }
@@ -24,11 +25,11 @@ function workingState(sessionsWorking) {
 }
 
 export function buildActivity(state, assets = {}) {
-  if (state?.idle === true || state?.sessionsTotal === 0) return idleActivity(assets);
+  if (state?.idle === true) return idleActivity(assets);
 
   const { sessionsTotal, sessionsWorking, bootSeconds } = state ?? {};
-  if (!Number.isInteger(sessionsTotal) || sessionsTotal < 1) {
-    throw new TypeError('sessionsTotal debe ser un entero mayor o igual que 1.');
+  if (!Number.isInteger(sessionsTotal) || sessionsTotal < 0) {
+    throw new TypeError('sessionsTotal debe ser un entero mayor o igual que 0.');
   }
   if (!Number.isInteger(sessionsWorking) || sessionsWorking < 0 || sessionsWorking > sessionsTotal) {
     throw new TypeError('sessionsWorking debe ser un entero entre 0 y sessionsTotal.');
@@ -37,10 +38,13 @@ export function buildActivity(state, assets = {}) {
     throw new TypeError('bootSeconds debe ser un entero mayor o igual que 0.');
   }
 
+  const timestamps = { start: bootSeconds * 1000 };
+  if (sessionsTotal === 0) return idleActivity(assets, timestamps);
+
   const activity = {
     details: truncateUtf8(`🧭 Orchestrating ${sessionsTotal} ${sessionsTotal === 1 ? 'front' : 'fronts'}`),
     state: workingState(sessionsWorking),
-    timestamps: { start: bootSeconds * 1000 },
+    timestamps,
     instance: false,
   };
   if (assets.largeImage) {

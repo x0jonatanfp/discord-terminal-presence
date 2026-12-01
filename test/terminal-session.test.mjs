@@ -19,15 +19,17 @@ async function setup(t, config) {
 const ssh = { binary: 'ssh.exe', host: 'remote.local', port: 22, user: 'tester' };
 
 test('construye argumentos SSH interactivos desde config', () => {
-  assert.deepEqual(buildSshArgs(ssh), ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'LogLevel=ERROR', '-p', '22', 'tester@remote.local']);
+  assert.deepEqual(buildSshArgs(ssh), [
+    '-t', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'LogLevel=ERROR',
+    '-p', '22', 'tester@remote.local',
+    'cat /run/motd.dynamic 2>/dev/null; exec $SHELL -l',
+  ]);
 });
 
-test('añade el PRESENCE_ID de la pestaña al comando SSH interactivo', () => {
-  assert.deepEqual(buildSshArgs(ssh, 'abc-123'), [
-    '-t',
-    ...buildSshArgs(ssh),
-    'export PRESENCE_ID=abc-123; cat /run/motd.dynamic 2>/dev/null; exec $SHELL -l',
-  ]);
+test('asigna tty siempre y no exporta PRESENCE_ID al shell remoto', () => {
+  const args = buildSshArgs(ssh);
+  assert.equal(args[0], '-t');
+  assert.doesNotMatch(args.join(' '), /PRESENCE_ID/);
 });
 
 test('expande placeholder LOCALAPPDATA para el directorio de sesiones del wrapper', async (t) => {
@@ -89,7 +91,7 @@ test('wrapper inicia un watcher oculto una sola vez, registra y borra su sesión
   const sessionsDir = path.join(root, 'sessions');
   const configPath = await configAt(root, sessionsDir);
   const { spawn, calls } = createSpawnHarness();
-  const result = await runTerminalSession({ configPath, projectDir, pid: 51001, presenceId: 'presence-51001', spawn, platform: 'linux', isAlive: () => false });
+  const result = await runTerminalSession({ configPath, projectDir, pid: 51001, spawn, platform: 'linux', isAlive: () => false });
   assert.equal(result, 0);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].command, process.execPath);
@@ -99,7 +101,7 @@ test('wrapper inicia un watcher oculto una sola vez, registra y borra su sesión
   assert.equal(calls[0].options.stdio, 'ignore');
   assert.equal(calls[0].child.unrefCalled, true);
   assert.equal(calls[1].command, 'ssh.exe');
-  assert.deepEqual(calls[1].args, buildSshArgs(ssh, 'presence-51001'));
+  assert.deepEqual(calls[1].args, buildSshArgs(ssh));
   assert.equal(calls[1].options.stdio, 'inherit');
   assert.deepEqual(await listLiveSessions(sessionsDir), []);
 });

@@ -21,7 +21,7 @@ const state = { ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 1, boo
 
 function harness(
   states = [],
-  { presenceId = 'presence-test', sessions = [123, 456], lock = { acquired: true }, clockStep = 1000, finishWhen } = {},
+  { sessions = [123, 456], lock = { acquired: true }, clockStep = 1000, finishWhen } = {},
 ) {
   const sent = [];
   const logs = [];
@@ -67,7 +67,6 @@ function harness(
       sleepFn: async () => { process.emit('SIGINT'); },
       now: () => clock,
       sessionReader: async () => sessions,
-      presenceIdReader: async () => presenceId,
       lockClaimer: async () => lock,
       lockReleaser: async () => true,
       signals: process,
@@ -128,12 +127,20 @@ test('un estado idle publica la tarjeta Idle', async (t) => {
   assert.deepEqual(h.sent, [{ details: '💤 Idle', instance: false }]);
 });
 
-test('sin identificador de sesión publica Idle sin abrir el stream', async (t) => {
-  const h = harness([], { presenceId: null });
+test('con una pestaña viva abre el stream una vez aunque cambien las pestañas', async (t) => {
+  const idleFronts = { ...state, sessionsWorking: 0 };
+  let reads = 0;
+  const h = harness([state, idleFronts], { finishWhen: (activity, sent) => sent.length === 2 });
   h.options.configPath = (await configFile(t)).file;
+  h.options.sessionReader = async () => {
+    reads += 1;
+    return reads === 1 ? [123] : [123, 456];
+  };
   await run(h.options);
-  assert.equal(h.streamOpens, 0);
-  assert.deepEqual(h.sent, [{ details: '💤 Idle', instance: false }]);
+  assert.equal(reads >= 2, true);
+  assert.equal(h.streamOpens, 1);
+  assert.equal(h.sent[0].state, '💻 Working..');
+  assert.equal(h.sent[1].state, '💤 Idle');
 });
 
 test('con cero sesiones limpia actividad y termina sin abrir el stream', async (t) => {
@@ -159,8 +166,7 @@ test('lock activo impide una segunda instancia watcher', async (t) => {
 });
 
 test('con varias sesiones activas el watcher sigue publicando y termina con SIGINT', async (t) => {
-  let h;
-  h = harness([state], { finishWhen: (activity, sent) => sent.length === 1 });
+  const h = harness([state], { finishWhen: (activity, sent) => sent.length === 1 });
   h.options.configPath = (await configFile(t)).file;
   await run(h.options);
   assert.equal(h.sent.length, 1);

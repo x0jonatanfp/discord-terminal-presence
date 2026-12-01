@@ -1,5 +1,4 @@
 import { spawn as nodeSpawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { win32 } from 'node:path';
@@ -16,13 +15,12 @@ function storagePath(value, platform) {
   return platform === 'win32' && process.platform !== 'win32' ? value.replaceAll('\\', '/') : value;
 }
 
-export function buildSshArgs(ssh, presenceId) {
-  const args = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'LogLevel=ERROR', '-p', String(ssh.port), `${ssh.user}@${ssh.host}`];
-  if (presenceId) {
-    args.unshift('-t');
-    args.push(`export PRESENCE_ID=${presenceId}; cat /run/motd.dynamic 2>/dev/null; exec $SHELL -l`);
-  }
-  return args;
+export function buildSshArgs(ssh) {
+  return [
+    '-t', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'LogLevel=ERROR',
+    '-p', String(ssh.port), `${ssh.user}@${ssh.host}`,
+    'cat /run/motd.dynamic 2>/dev/null; exec $SHELL -l',
+  ];
 }
 
 export async function loadTerminalConfig(configPath = path.join(PROJECT_DIR, 'config.json')) {
@@ -44,7 +42,6 @@ export async function runTerminalSession({
   configPath = path.join(PROJECT_DIR, 'config.json'),
   projectDir = PROJECT_DIR,
   pid = process.pid,
-  presenceId = randomUUID(),
   env = process.env,
   platform = process.platform,
   spawn = nodeSpawn,
@@ -58,7 +55,7 @@ export async function runTerminalSession({
     ? rawSessionsDir
     : pathApi.normalize(rawSessionsDir);
   const lockPath = watcherLockPath(sessionsDir);
-  await registerSession(pid, sessionsDir, { presenceId });
+  await registerSession(pid, sessionsDir);
   let sshProcess = null;
   let signalReceived = null;
   const handleInterrupt = () => {
@@ -82,7 +79,7 @@ export async function runTerminalSession({
       child.unref();
     }
 
-    const child = spawn(config.ssh.binary || 'ssh.exe', buildSshArgs(config.ssh, presenceId), { stdio: 'inherit', windowsHide: true });
+    const child = spawn(config.ssh.binary || 'ssh.exe', buildSshArgs(config.ssh), { stdio: 'inherit', windowsHide: true });
     sshProcess = child;
     return await new Promise((resolve, reject) => {
       child.once('error', reject);
@@ -97,7 +94,7 @@ export async function runTerminalSession({
     const liveSessions = await listLiveSessions(sessionsDir, { ...(isAlive ? { isAlive } : {}) });
     if (liveSessions.length === 0) {
       let watcherPid = null;
-      try { watcherPid = JSON.parse(await readFile(lockPath, 'utf8')).pid; } catch { /* Lock ausente o inválido. */ }
+      try { watcherPid = JSON.parse(await readFile(lockPath, 'utf8')).pid; } catch {}
       if (watcherPid === pid) await releaseWatcherLock(lockPath, pid);
     }
   }

@@ -5,7 +5,7 @@ import { createDiscordClient } from './discord-ipc.mjs';
 import { createLogger } from './logger.mjs';
 import { buildActivity } from './presence.mjs';
 import { runProbe, startProbeStream } from './probe-client.mjs';
-import { claimWatcherLock, defaultSessionsDir, listLiveSessions, livePresenceIds, releaseWatcherLock, watcherLockPath } from './sessions.mjs';
+import { claimWatcherLock, defaultSessionsDir, listLiveSessions, releaseWatcherLock, watcherLockPath } from './sessions.mjs';
 
 const DEFAULT_CONFIG_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'config.json');
 const HEARTBEAT_MS = 60000;
@@ -26,7 +26,6 @@ export async function run({
   discordFactory = createDiscordClient, loggerFactory = createLogger,
   stdout = process.stdout, stderr = process.stderr, sleepFn = sleep, now = Date.now,
   sessionReader = listLiveSessions, lockClaimer = claimWatcherLock,
-  presenceIdReader = livePresenceIds,
   lockReleaser = releaseWatcherLock, signals = process,
 } = {}) {
   const once = argv.includes('--once');
@@ -80,7 +79,6 @@ export async function run({
   let running = true;
 
   let stream = null;
-  let streamPresenceId = null;
   let pendingState = null;
   let resolveState = null;
   let streamFailures = 0;
@@ -91,7 +89,6 @@ export async function run({
     closingStream = true;
     const current = stream;
     stream = null;
-    streamPresenceId = null;
     try { current.stop(); } finally { closingStream = false; }
     if (resolveState) {
       const resolve = resolveState;
@@ -100,21 +97,18 @@ export async function run({
     }
   };
 
-  const openStream = (presenceId) => {
+  const openStream = () => {
     closeStream();
-    streamPresenceId = presenceId;
     try {
       stream = streamFactory({
         ssh: config.ssh,
         probe: config.probe,
-        presenceId,
         onState: (state) => {
           if (resolveState) {
             const resolve = resolveState;
             resolveState = null;
             resolve(state);
           } else {
-            // Si el bucle aún está pintando el estado anterior, conserva el último.
             pendingState = state;
           }
         },
@@ -128,7 +122,6 @@ export async function run({
     } catch (error) {
       streamFailures += 1;
       stream = null;
-      streamPresenceId = null;
       void logger.error(`No se pudo abrir el stream del probe: ${error.message}`);
     }
   };
@@ -171,28 +164,18 @@ export async function run({
         try {
           await discord.connect(config.applicationId);
           discord.setActivity(null);
-        } catch { /* Discord puede no estar disponible al cerrar el terminal. */ }
+        } catch {}
         break;
       }
 
-      let presenceId = null;
-      try { presenceId = await presenceIdReader(sessionsDir); }
-      catch (error) { await logger.error(`No se pudo leer el identificador de sesión: ${error.message}`); }
-
+      if (!stream && streamFailures < MAX_STREAM_FAILURES) openStream();
       let state;
-      if (!presenceId) {
-        closeStream();
-        state = { ok: true, idle: true };
+      if (stream) {
+        state = await nextState(config.pollIntervalMs);
+        if (state === undefined) continue;
+        streamFailures = 0;
       } else {
-        if (stream && streamPresenceId !== presenceId) closeStream();
-        if (!stream && streamFailures < MAX_STREAM_FAILURES) openStream(presenceId);
-        if (stream) {
-          state = await nextState(config.pollIntervalMs);
-          if (state === undefined) continue;
-          streamFailures = 0;
-        } else {
-          state = { ok: true, idle: true };
-        }
+        state = { ok: true, idle: true };
       }
 
       try {
@@ -235,8 +218,7 @@ export async function run({
         }
       }
 
-      if (!presenceId) await sleepFn(config.pollIntervalMs);
-      if (presenceId && !stream) {
+      if (!stream) {
         await sleepFn(config.pollIntervalMs);
         if (streamFailures >= MAX_STREAM_FAILURES) streamFailures = 0;
       }
@@ -245,7 +227,7 @@ export async function run({
     closeStream();
     discord.close();
     let remainingSessions;
-    try { remainingSessions = await sessionReader(sessionsDir); } catch { /* No borrar el lock si el estado de sesiones no se puede verificar. */ }
+    try { remainingSessions = await sessionReader(sessionsDir); } catch {}
     if (remainingSessions?.length === 0) await lockReleaser(lockPath, process.pid);
     signals.removeListener('SIGINT', stop);
     signals.removeListener('SIGTERM', stop);
