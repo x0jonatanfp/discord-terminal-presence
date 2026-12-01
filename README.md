@@ -2,23 +2,23 @@
 
 [Español](README.es.md) | **English**
 
-Discord Rich Presence for the tmux pane you are attached to on a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with the tmux panes of the session you are attached to: which coding agent is running and in which workspace. It never publishes conversation text.
+Discord Rich Presence for the tmux sessions of a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with every tmux session that has a coding agent: how many fronts are open and how many are working right now. It never publishes conversation text, agent names, project names or paths.
 
 ## The problem it solves
 
-When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With several terminal tabs and several agents (Claude, Codex, OpenCode, Freebuff) it is impossible to tell at a glance which one is busy. This project reads tmux metadata and the last lines of the panes in each session on the remote host, classifies them as working or idle, and publishes only an agent name, a workspace name and a state line.
+When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With one terminal tab per project and several agents (Claude, Codex, OpenCode, Freebuff) running at the same time, there is no way to tell at a glance how much work is in flight. This project reads tmux metadata and the last lines of every agent pane on the host, groups them by tmux session, and publishes only two counts: open fronts and working fronts.
 
 The architecture has two parts:
 
 - **Watcher (Windows).** Node.js process with no dependencies. Keeps one persistent SSH connection per set of open tabs, talks to Discord over the local named pipe, and maintains the Rich Presence activity.
-- **Probe (remote host).** `probe/state.mjs` reads tmux, `/proc`, `ps` and `git`, and prints one JSON line whenever the pane state changes. It installs nothing and writes no files on the host.
+- **Probe (remote host).** `probe/state.mjs` reads tmux, `/proc` and `ps`, and prints one JSON line whenever the state changes. It installs nothing and writes no files on the host.
 
 ## Requirements
 
 - Windows 10 or 11 with **Node.js 22 or newer** and **Discord Desktop** installed and running.
 - A Linux host reachable over SSH with **key-based, non-interactive authentication** (the watcher uses `BatchMode=yes`; there are no password prompts).
-- On the host: `tmux` with at least one attached client, `node` (the probe runs under it), `git` and `ps`. The default binary paths are `/usr/bin/tmux`, `/usr/bin/ps` and `/usr/bin/git`; they can be changed in `infrastructure/probe-adapters.mjs` if your distribution uses other paths.
-- A copy of this repository on the host. The probe imports `application/read-panel-state.mjs` and `infrastructure/probe-adapters.mjs`, so the whole tree must be present, not just `probe/`.
+- On the host: `tmux` with at least one attached client (without a client matching the tab's `PRESENCE_ID`, the card stays idle), `node` (the probe runs under it) and `ps`. The default binary paths are `/usr/bin/tmux` and `/usr/bin/ps`; they can be changed in `infrastructure/probe-adapters.mjs` if your distribution uses other paths.
+- A copy of this repository on the host. The probe imports `application/read-panel-state.mjs`, `domain/panel-state.mjs` and `infrastructure/probe-adapters.mjs`, so the whole tree must be present, not just `probe/`.
 - No npm dependencies and no build step.
 
 All hosts, users and paths in this repository are placeholders (`your-server.example`, `example_user`, `/opt/discord-terminal-presence`). Replace them with your own values.
@@ -46,21 +46,20 @@ All hosts, users and paths in this repository are placeholders (`your-server.exa
    node src/index.mjs --once
    ```
 
-`--once` prints the probe JSON, including `{"ok":true,"idle":true}` when there are no tmux clients. It exits with code 2 when the configuration is missing or invalid, and with code 1 when the SSH query fails.
+`--once` prints the probe JSON, including `{"ok":true,"idle":true}` when no client matches the tab's `PRESENCE_ID`. It exits with code 2 when the configuration is missing or invalid, and with code 1 when the SSH query fails.
 
 ## Creating the Discord application
 
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create an application. Its name is what Discord shows as “Playing …”; this project was designed around the name **`Terminal`**.
 2. Copy the **Application ID** into `applicationId`. It is public and is not a secret; never put tokens or passwords in the configuration.
-3. Optionally, under **Rich Presence → Art Assets**, upload a large image with key `terminal` and small images for the agents you use: `claude`, `freebuff`, `opencode`, `codex`. Asset keys are case-sensitive. The code only references keys; it never downloads or generates images.
+3. Optionally, under **Rich Presence → Art Assets**, upload a large image with key `terminal`. Asset keys are case-sensitive. The code only references keys; it never downloads or generates images.
 
-`assets` is optional. Leave it out for the first run and add it once the images are uploaded:
+`assets` is optional. Leave it out for the first run and add it once the image is uploaded:
 
 ```json
 "assets": {
   "largeImage": "terminal",
-  "largeText": "Terminal",
-  "agents": { "claude": "claude", "freebuff": "freebuff", "opencode": "opencode", "codex": "codex" }
+  "largeText": "Terminal"
 }
 ```
 
@@ -80,7 +79,6 @@ All hosts, users and paths in this repository are placeholders (`your-server.exa
 | `probe.scriptPath` | no | `~/Development/extensions/discord-terminal-presence/probe/state.mjs` | Absolute path to the probe on the host. |
 | `assets.largeImage` | no | — | Key of the large Rich Presence image. |
 | `assets.largeText` | no | `Terminal` | Tooltip of the large image. |
-| `assets.agents.<agent>` | no | — | Small image key for `claude`, `freebuff`, `opencode` or `codex`. |
 | `logDir` | no | `%LOCALAPPDATA%\discord-terminal-presence` | Directory for `watcher.log`. |
 | `sessionsDir` | no | `%LOCALAPPDATA%\discord-terminal-presence\sessions` | Directory for the per-tab session records. `%LOCALAPPDATA%` is expanded. |
 
@@ -121,7 +119,18 @@ Supported flags:
 | `--sessions-dir <dir>` | Override the session directory for this run. |
 | `--claim-lock-pid <pid>` | Internal: used by the wrapper when it hands the lock to the watcher. |
 
-The card has two lines: `<Agent> · <workspace>` (for example `Claude · my-project`) and `💻 Working..` or `💤 Idle`. The elapsed time comes from the tmux session creation time. A heartbeat re-sends the same activity every 60 seconds.
+The card has two lines:
+
+| Situation | First line | Second line |
+| --- | --- | --- |
+| No agent pane in any session | `💤 Idle` | (empty) |
+| `F` open fronts, none working | `🧭 Orchestrating F fronts` | `💤 Idle` |
+| `F` open fronts, one working | `🧭 Orchestrating F fronts` | `💻 Working..` |
+| `F` open fronts, `N` working | `🧭 Orchestrating F fronts` | `💻 Working xN` |
+
+`F` is the number of tmux sessions with at least one agent pane. `N` is how many of those sessions have at least one agent pane working. With a single front the card keeps the same shape (`🧭 Orchestrating 1 front`) and never names an agent or a project. A heartbeat re-sends the same activity every 60 seconds.
+
+The fronts card also carries Discord's elapsed timer, set to the host's boot time: it counts the server uptime and accumulates hours while the host stays up. The plain `💤 Idle` card has no timer.
 
 ## Starting with Windows Terminal
 
@@ -150,32 +159,31 @@ How it behaves:
 
 The probe reads:
 
-- `tmux list-clients`: session name, client PID, last activity and focus flag.
-- `tmux list-panes -s -t <session>` for every pane of the session: pane id, session, window, command, title, current directory, pane PID, session creation time, window activity and whether the window and the pane are active.
-- `tmux capture-pane -p -S -12`: the last 12 lines of the active pane and of up to seven background panes per session that run a known agent (`claude`, `opencode`, `codex`, `freebuff`, `node`), with ANSI escape sequences removed.
+- `tmux list-clients`: attached clients with their session, PID, last activity and focus flag; only the PID and session are used, to match the tab's `PRESENCE_ID`.
+- `tmux list-panes -a` for every pane of every tmux session on the host: pane id, session, window, command, title, current directory, pane PID, window activity and whether the window and the pane are active.
+- `/proc/stat` only for the `btime` line: the host boot time, used as the start of the card timer.
+- `tmux capture-pane -p -S -12` of up to 32 agent panes per cycle, with ANSI escape sequences removed.
 - `/proc/<pid>/environ` only to match the tab's `PRESENCE_ID`.
-- `ps --ppid` to identify agent processes started from a shell.
-- `git rev-parse --show-toplevel` and `git branch --show-current` in the pane directory.
+- `ps --ppid` only for panes whose command is `node` or `nodejs`, to tell an agent from a server.
 
 The watcher publishes to Discord:
 
-- `<Agent> · <workspace>` (agent label and repository or directory name).
-- `💻 Working..` or `💤 Idle`.
-- A start timestamp based on the tmux session.
+- `🧭 Orchestrating F fronts`: number of tmux sessions with at least one agent pane.
+- `💤 Idle`, `💻 Working..` or `💻 Working xN`: number of those sessions with at least one agent pane working.
 - Optional image asset keys configured in `assets`.
+- The start of Discord's elapsed timer, with the host boot time. The plain `💤 Idle` card has no timer.
 
-It never publishes pane text, titles, prompts, commands, tool names, file paths, branch names, PIDs, the SSH host or user, or `PRESENCE_ID` values. Logs and session files stay on the Windows machine.
+It never publishes pane text, titles, prompts, commands, tool names, file paths, branch names, agent names, project names, PIDs, the SSH host or user, or `PRESENCE_ID` values. Logs and session files stay on the Windows machine.
 
 ## Known limitations and false positives
 
-- **Heuristic activity detection.** The classifier looks for words such as `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` or `processing`, for `esc to interrupt`, and for braille spinner characters in the last 12 lines or in the pane title. The same words in unrelated TUI text can produce a false `💻 Working..`; conversely, a finished task can remain `Idle` until the pane changes.
+- **Heuristic activity detection.** The classifier looks for words such as `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` or `processing`, for `esc to interrupt`, and for braille spinner characters in the last 12 lines or in the pane title. The same words in unrelated TUI text can produce a false working front; conversely, a finished task can remain idle until the pane changes.
 - **`Worked for` / `Cooked for` cut-off.** Activity before the last such line is ignored, so a completed task is not reported as working.
-- **Agent panes of the session, with a cap.** For each tab the probe reads every pane of its session and captures the active pane plus up to seven background panes whose command is a known agent: 8 captures per session and cycle, and one read per session even when two tabs share it. A working background pane wins over the active pane; among several working panes the one in the active window wins, then the most recently active window. A background pane running anything else (an editor, a bare shell) is not inspected, so an agent started from there is not detected. With several tabs, the probe prefers a tab that is working, then the focused tab, then the most recently active one.
-- **Focus detection** uses tmux `client_flags`; enable `focus-events on` in tmux for reliable results. Without focus information it falls back to activity time.
+- **Agent panes of every session, with a cap.** Each cycle the probe runs one `tmux list-panes -a`, keeps the panes whose command is `claude`, `opencode`, `codex`, `freebuff` or `node`, and captures at most 32 of them: active windows first, then the most recently active windows. A `node` pane counts as an agent only when `ps` shows `claude`, `codex`, `opencode` or `freebuff` among its children, so a server is skipped. A pane that disappears between listing and capture counts as not working and does not break the cycle. A pane left out of the cap does not add working fronts. Panes whose command is anything else (an editor, a bare shell) are not inspected, so an agent started from there is not detected.
 - **One watcher per session directory.** A stale lock with a live PID prevents a second watcher from starting; this is intentional.
 - **Windows and Discord Desktop only.** The watcher uses Discord's Windows named pipe. The tests run on Linux or Windows and do not need Discord, SSH or tmux.
 - **Discord rate limits** may coalesce rapid updates; the 60-second heartbeat keeps the card fresh.
-- **No remote daemon.** If the SSH connection drops, the probe exits and the watcher retries; after three consecutive failures it stops the stream and reports `💤 Idle`.
+- **No remote daemon.** If the SSH connection drops, the probe exits and the watcher retries; after three consecutive failures it stops the stream and shows `💤 Idle`.
 
 ## Logs and troubleshooting
 
@@ -185,7 +193,7 @@ By default the log is `%LOCALAPPDATA%\discord-terminal-presence\watcher.log` and
 - **SSH down or key not authorised:** run `node src/index.mjs --once` and check network, port, user and key. SSH errors appear in the log.
 - **No tmux clients in the current tab:** the card shows only `💤 Idle`. When the last tab closes, the activity is cleared and the watcher exits.
 - **`Discord IPC ERROR`:** read the code and message in the log. Asset errors usually mean the key does not exist under Art Assets.
-- **Activity does not change:** the watcher keeps the stream open and updates when the pane state changes. At least one live `<pid>.json` session file must exist.
+- **Activity does not change:** the watcher keeps the stream open and updates when the state changes. At least one live `<pid>.json` session file must exist.
 - **Restart:** close all `presence` tabs, wait a few seconds and reopen the profile. Do not delete a lock file whose PID is alive.
 
 ## Development and tests
@@ -196,14 +204,14 @@ The project is plain ESM with no dependencies and no build step.
 npm test        # or: node --test
 ```
 
-The suite uses `node:test` with injected fakes for tmux, `ps`, `git`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 81 tests.
+The suite uses `node:test` with injected fakes for tmux, `ps`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 83 tests.
 
 Layout:
 
 ```text
-application/    panel state orchestration (agent, workspace, working state)
-domain/         tmux parsing and the Working/Idle classifier
-infrastructure/ adapters for tmux, ps, git and /proc
+application/    front counting and orchestration of the probe state
+domain/         tmux parsing, agent panes and the Working/Idle classifier
+infrastructure/ adapters for tmux, ps and /proc
 probe/          remote entry point (one-shot and --watch)
 src/            watcher, Discord IPC, config, logger, session registry
 windows/        Windows Terminal wrapper and optional hidden launcher

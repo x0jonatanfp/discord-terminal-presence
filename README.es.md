@@ -2,23 +2,23 @@
 
 **Español** | [English](README.md)
 
-Presencia enriquecida de Discord para el panel de tmux al que estás conectado en un host Linux remoto. Un pequeño vigilante corre en Windows, donde vive el named pipe local de Discord, y mantiene tu tarjeta de Discord sincronizada con los paneles de tmux de la sesión a la que estás conectado: qué agente de código está trabajando y en qué workspace. Nunca publica texto de la conversación.
+Presencia enriquecida de Discord para las sesiones de tmux de un host Linux remoto. Un pequeño vigilante corre en Windows, donde vive el named pipe local de Discord, y mantiene tu tarjeta de Discord sincronizada con todas las sesiones de tmux que tienen un agente de código: cuántos frentes hay abiertos y cuántos trabajan ahora. Nunca publica texto de la conversación, nombres de agente, nombres de proyecto ni rutas.
 
 ## Qué problema resuelve
 
-Cuando trabajas por SSH desde Windows dentro de tmux, Discord solo sabe que hay alguna aplicación abierta. Con varias pestañas y varios agentes (Claude, Codex, OpenCode, Freebuff) es imposible ver de un vistazo cuál está ocupado. Este proyecto lee metadatos de tmux y las últimas líneas de los paneles de cada sesión en el host remoto, los clasifica como trabajando o inactivos, y publica solo el nombre del agente, el nombre del workspace y una línea de estado.
+Cuando trabajas por SSH desde Windows dentro de tmux, Discord solo sabe que hay alguna aplicación abierta. Con una pestaña por proyecto y varios agentes (Claude, Codex, OpenCode, Freebuff) trabajando a la vez, no hay forma de ver de un vistazo cuánto trabajo hay en marcha. Este proyecto lee metadatos de tmux y las últimas líneas de cada panel-agente del host, los agrupa por sesión de tmux y publica solo dos cuentas: frentes abiertos y frentes trabajando.
 
 La arquitectura tiene dos partes:
 
 - **Vigilante (Windows).** Proceso Node.js sin dependencias. Mantiene una conexión SSH persistente por cada conjunto de pestañas abiertas, habla con Discord por el named pipe local y mantiene la actividad de Rich Presence.
-- **Probe (host remoto).** `probe/state.mjs` lee tmux, `/proc`, `ps` y `git`, y escribe una línea JSON cada vez que cambia el estado del panel. No instala nada ni escribe ficheros en el host.
+- **Probe (host remoto).** `probe/state.mjs` lee tmux, `/proc` y `ps`, y escribe una línea JSON cada vez que cambia el estado. No instala nada ni escribe ficheros en el host.
 
 ## Requisitos
 
 - Windows 10 u 11 con **Node.js 22 o posterior** y **Discord Desktop** instalado y abierto.
 - Un host Linux accesible por SSH con **autenticación por clave no interactiva** (el vigilante usa `BatchMode=yes`; no hay peticiones de contraseña).
-- En el host: `tmux` con al menos un cliente conectado, `node` (el probe se ejecuta con él), `git` y `ps`. Las rutas por defecto de los binarios son `/usr/bin/tmux`, `/usr/bin/ps` y `/usr/bin/git`; se pueden cambiar en `infrastructure/probe-adapters.mjs` si tu distribución usa otras.
-- Una copia de este repositorio en el host. El probe importa `application/read-panel-state.mjs` e `infrastructure/probe-adapters.mjs`, así que debe estar el árbol completo, no solo `probe/`.
+- En el host: `tmux` con al menos un cliente conectado (sin un cliente que case con el `PRESENCE_ID` de la pestaña, la tarjeta se queda en Idle), `node` (el probe se ejecuta con él) y `ps`. Las rutas por defecto de los binarios son `/usr/bin/tmux` y `/usr/bin/ps`; se pueden cambiar en `infrastructure/probe-adapters.mjs` si tu distribución usa otras.
+- Una copia de este repositorio en el host. El probe importa `application/read-panel-state.mjs`, `domain/panel-state.mjs` e `infrastructure/probe-adapters.mjs`, así que debe estar el árbol completo, no solo `probe/`.
 - Sin dependencias npm y sin paso de compilación.
 
 Todos los hosts, usuarios y rutas de este repositorio son placeholders (`your-server.example`, `example_user`, `/opt/discord-terminal-presence`). Sustitúyelos por tus valores.
@@ -46,21 +46,20 @@ Todos los hosts, usuarios y rutas de este repositorio son placeholders (`your-se
    node src/index.mjs --once
    ```
 
-`--once` imprime el JSON del probe, incluido `{"ok":true,"idle":true}` cuando no hay clientes tmux. Sale con código 2 si falta la configuración o no es válida, y con código 1 si falla la consulta SSH.
+`--once` imprime el JSON del probe, incluido `{"ok":true,"idle":true}` cuando ningún cliente casa con el `PRESENCE_ID` de la pestaña. Sale con código 2 si falta la configuración o no es válida, y con código 1 si falla la consulta SSH.
 
 ## Crear la aplicación de Discord
 
 1. Abre el [Discord Developer Portal](https://discord.com/developers/applications) y crea una aplicación. Su nombre es lo que Discord muestra como «Playing …»; este proyecto se diseñó en torno al nombre **`Terminal`**.
 2. Copia su **Application ID** en `applicationId`. Es público y no es un secreto; no pongas nunca tokens ni contraseñas en la configuración.
-3. Opcionalmente, en **Rich Presence → Art Assets**, sube una imagen grande con clave `terminal` y miniaturas para los agentes que uses: `claude`, `freebuff`, `opencode`, `codex`. Las claves distinguen mayúsculas y minúsculas. El código solo referencia claves; nunca descarga ni genera imágenes.
+3. Opcionalmente, en **Rich Presence → Art Assets**, sube una imagen grande con clave `terminal`. Las claves distinguen mayúsculas y minúsculas. El código solo referencia claves; nunca descarga ni genera imágenes.
 
-`assets` es opcional. Déjalo fuera en la primera prueba y añádelo cuando hayas subido las imágenes:
+`assets` es opcional. Déjalo fuera en la primera prueba y añádelo cuando hayas subido la imagen:
 
 ```json
 "assets": {
   "largeImage": "terminal",
-  "largeText": "Terminal",
-  "agents": { "claude": "claude", "freebuff": "freebuff", "opencode": "opencode", "codex": "codex" }
+  "largeText": "Terminal"
 }
 ```
 
@@ -80,7 +79,6 @@ Todos los hosts, usuarios y rutas de este repositorio son placeholders (`your-se
 | `probe.scriptPath` | no | `~/Development/extensions/discord-terminal-presence/probe/state.mjs` | Ruta absoluta al probe en el host. |
 | `assets.largeImage` | no | — | Clave de la imagen grande de Rich Presence. |
 | `assets.largeText` | no | `Terminal` | Tooltip de la imagen grande. |
-| `assets.agents.<agente>` | no | — | Clave de la miniatura para `claude`, `freebuff`, `opencode` o `codex`. |
 | `logDir` | no | `%LOCALAPPDATA%\discord-terminal-presence` | Directorio de `watcher.log`. |
 | `sessionsDir` | no | `%LOCALAPPDATA%\discord-terminal-presence\sessions` | Directorio de los registros de sesión por pestaña. `%LOCALAPPDATA%` se expande. |
 
@@ -121,7 +119,18 @@ Opciones admitidas:
 | `--sessions-dir <dir>` | Sobrescribe el directorio de sesiones en esta ejecución. |
 | `--claim-lock-pid <pid>` | Interna: la usa el wrapper al ceder el lock al vigilante. |
 
-La tarjeta tiene dos líneas: `<Agente> · <workspace>` (por ejemplo `Claude · mi-proyecto`) y `💻 Working..` o `💤 Idle`. El tiempo transcurrido sale de la fecha de creación de la sesión tmux. Un heartbeat reenvía la misma actividad cada 60 segundos.
+La tarjeta tiene dos líneas:
+
+| Situación | Primera línea | Segunda línea |
+| --- | --- | --- |
+| Ningún panel-agente en ninguna sesión | `💤 Idle` | (vacía) |
+| `F` frentes abiertos, ninguno trabajando | `🧭 Orchestrating F fronts` | `💤 Idle` |
+| `F` frentes abiertos, uno trabajando | `🧭 Orchestrating F fronts` | `💻 Working..` |
+| `F` frentes abiertos, `N` trabajando | `🧭 Orchestrating F fronts` | `💻 Working xN` |
+
+`F` es el número de sesiones de tmux con al menos un panel-agente. `N` es cuántas de esas sesiones tienen al menos un panel-agente trabajando. Con un solo frente la tarjeta conserva la misma forma (`🧭 Orchestrating 1 front`) y nunca nombra a un agente ni a un proyecto. Un heartbeat reenvía la misma actividad cada 60 segundos.
+
+La tarjeta de frentes lleva además el cronómetro de Discord, puesto a la hora de arranque del host: cuenta el uptime del servidor y acumula horas mientras el host siga encendido. La tarjeta `💤 Idle` a secas no lleva cronómetro.
 
 ## Arranque con Windows Terminal
 
@@ -150,28 +159,27 @@ Cómo se comporta:
 
 El probe lee:
 
-- `tmux list-clients`: nombre de sesión, PID del cliente, última actividad y marca de foco.
-- `tmux list-panes -s -t <sesión>` de todos los paneles de la sesión: id de panel, sesión, ventana, comando, título, directorio actual, PID del panel, fecha de creación de la sesión, actividad de la ventana y si la ventana y el panel están activos.
-- `tmux capture-pane -p -S -12`: las últimas 12 líneas del panel activo y de hasta siete paneles de fondo por sesión que ejecutan un agente conocido (`claude`, `opencode`, `codex`, `freebuff`, `node`), sin secuencias de escape ANSI.
+- `tmux list-clients`: clientes conectados con su sesión, PID, última actividad y marca de foco; solo se usan el PID y la sesión, para casar el `PRESENCE_ID` de la pestaña.
+- `tmux list-panes -a` de todos los paneles de todas las sesiones de tmux del host: id de panel, sesión, ventana, comando, título, directorio actual, PID del panel, actividad de la ventana y si la ventana y el panel están activos.
+- `/proc/stat` solo para la línea `btime`: la hora de arranque del host, que se usa como inicio del cronómetro de la tarjeta.
+- `tmux capture-pane -p -S -12` de hasta 32 paneles-agente por ciclo, sin secuencias de escape ANSI.
 - `/proc/<pid>/environ` solo para casar el `PRESENCE_ID` de la pestaña.
-- `ps --ppid` para identificar agentes lanzados desde una shell.
-- `git rev-parse --show-toplevel` y `git branch --show-current` en el directorio del panel.
+- `ps --ppid` solo en los paneles cuyo comando es `node` o `nodejs`, para distinguir un agente de un servidor.
 
 El vigilante publica en Discord:
 
-- `<Agente> · <workspace>` (etiqueta del agente y nombre del repositorio o directorio).
-- `💻 Working..` o `💤 Idle`.
-- Una marca de inicio basada en la sesión tmux.
+- `🧭 Orchestrating F fronts`: número de sesiones de tmux con al menos un panel-agente.
+- `💤 Idle`, `💻 Working..` o `💻 Working xN`: número de esas sesiones con al menos un panel-agente trabajando.
 - Las claves de imagen configuradas en `assets`, si las hay.
+- El inicio del cronómetro de Discord, con la hora de arranque del host. La tarjeta `💤 Idle` a secas no lleva cronómetro.
 
-Nunca publica texto del panel, títulos, prompts, comandos, nombres de tools, rutas de ficheros, nombres de rama, PIDs, el host o usuario SSH, ni valores de `PRESENCE_ID`. Los logs y los ficheros de sesión se quedan en la máquina Windows.
+Nunca publica texto del panel, títulos, prompts, comandos, nombres de tools, rutas de ficheros, nombres de rama, nombres de agente, nombres de proyecto, PIDs, el host o usuario SSH, ni valores de `PRESENCE_ID`. Los logs y los ficheros de sesión se quedan en la máquina Windows.
 
 ## Limitaciones conocidas y falsos positivos
 
-- **Detección heurística de actividad.** El clasificador busca palabras como `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` o `processing`, la frase `esc to interrupt` y caracteres spinner braille en las últimas 12 líneas o en el título del panel. Las mismas palabras en texto no relacionado de una TUI pueden producir un falso `💻 Working..`; al contrario, una tarea terminada puede quedarse en `Idle` hasta que el panel cambie.
+- **Detección heurística de actividad.** El clasificador busca palabras como `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` o `processing`, la frase `esc to interrupt` y caracteres spinner braille en las últimas 12 líneas o en el título del panel. Las mismas palabras en texto no relacionado de una TUI pueden marcar un frente como trabajando por error; al contrario, una tarea terminada puede quedarse en Idle hasta que el panel cambie.
 - **Corte por `Worked for` / `Cooked for`.** La actividad anterior a la última línea de ese tipo se ignora, para no reportar como activa una tarea ya completada.
-- **Paneles de agente de la sesión, con tope.** Por cada pestaña el probe lee todos los paneles de su sesión y captura el panel activo y hasta siete paneles de fondo cuyo comando es un agente conocido: 8 capturas por sesión y ciclo, y una sola lectura por sesión aunque la compartan dos pestañas. Un panel de fondo que trabaja gana al panel activo; entre varios paneles que trabajan gana el de la ventana activa y después el de la ventana con actividad más reciente. Un panel de fondo con cualquier otro comando (un editor, una shell pelada) no se inspecciona, así que un agente lanzado desde ahí no se detecta. Con varias pestañas, el probe prefiere la que está trabajando, después la enfocada y por último la de actividad más reciente.
-- **Detección de foco.** Usa `client_flags` de tmux; activa `focus-events on` en tmux para que sea fiable. Sin información de foco recurre a la hora de actividad.
+- **Paneles-agente de todas las sesiones, con tope.** Cada ciclo el probe ejecuta un `tmux list-panes -a`, se queda con los paneles cuyo comando es `claude`, `opencode`, `codex`, `freebuff` o `node`, y captura como máximo 32: primero las ventanas activas y después las de actividad más reciente. Un panel `node` cuenta como agente solo cuando `ps` muestra `claude`, `codex`, `opencode` o `freebuff` entre sus hijos, así que un servidor se descarta. Un panel que desaparece entre el listado y la captura cuenta como no trabajando y no rompe el ciclo. Un panel que queda fuera del tope no suma frentes trabajando. Los paneles con cualquier otro comando (un editor, una shell pelada) no se inspeccionan, así que un agente lanzado desde ahí no se detecta.
 - **Un vigilante por directorio de sesiones.** Un lock obsoleto con un PID vivo impide arrancar un segundo vigilante; es intencionado.
 - **Solo Windows y Discord Desktop.** El vigilante usa el named pipe de Windows de Discord. Los tests corren en Linux o Windows y no necesitan Discord, SSH ni tmux.
 - **Los rate limits de Discord** pueden agrupar actualizaciones rápidas; el heartbeat de 60 segundos mantiene la tarjeta al día.
@@ -185,7 +193,7 @@ Por defecto el log es `%LOCALAPPDATA%\discord-terminal-presence\watcher.log` y r
 - **SSH caído o clave no autorizada:** ejecuta `node src/index.mjs --once` y comprueba red, puerto, usuario y clave. Los errores de SSH aparecen en el log.
 - **Sin clientes tmux en la pestaña actual:** la tarjeta muestra solo `💤 Idle`. Al cerrar la última pestaña, se limpia la actividad y el vigilante termina.
 - **`Discord IPC ERROR`:** lee el código y el mensaje del log. Los errores de assets suelen indicar que la clave no existe en Art Assets.
-- **La actividad no cambia:** el vigilante mantiene el stream abierto y actualiza cuando cambia el estado del panel. Debe existir al menos un fichero de sesión `<pid>.json` con el PID vivo.
+- **La actividad no cambia:** el vigilante mantiene el stream abierto y actualiza cuando cambia el estado. Debe existir al menos un fichero de sesión `<pid>.json` con el PID vivo.
 - **Reiniciar:** cierra todas las pestañas `presence`, espera unos segundos y vuelve a abrir el perfil. No borres a mano un lock cuyo PID siga vivo.
 
 ## Desarrollo y tests
@@ -196,14 +204,14 @@ El proyecto es ESM puro, sin dependencias y sin paso de compilación.
 npm test        # o: node --test
 ```
 
-La suite usa `node:test` con dobles inyectados para tmux, `ps`, `git`, Discord y SSH, así que corre en Linux o Windows sin Discord, tmux ni un host remoto. Todos los tests deben pasar; la suite actual tiene 81 tests.
+La suite usa `node:test` con dobles inyectados para tmux, `ps`, Discord y SSH, así que corre en Linux o Windows sin Discord, tmux ni un host remoto. Todos los tests deben pasar; la suite actual tiene 83 tests.
 
 Estructura:
 
 ```text
-application/    orquestación del estado del panel (agente, workspace, working)
-domain/         parseo de tmux y clasificador Working/Idle
-infrastructure/ adaptadores de tmux, ps, git y /proc
+application/    conteo de frentes y orquestación del estado del probe
+domain/         parseo de tmux, paneles-agente y clasificador Working/Idle
+infrastructure/ adaptadores de tmux, ps y /proc
 probe/          punto de entrada remoto (una consulta y --watch)
 src/            vigilante, IPC de Discord, configuración, logger y registro de sesiones
 windows/        wrapper de Windows Terminal y lanzador oculto opcional
