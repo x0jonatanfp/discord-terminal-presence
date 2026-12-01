@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.6.0](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.5.0...v1.6.0) (2026-12-01)
+
+### Features
+
+* **presence:** la tarjeta cuenta los frentes abiertos y los que trabajan ([1596a46](https://github.com/x0jonatanfp/discord-terminal-presence/commit/1596a46b6e62ee62bcfc610dcdca17f743426d40))
+
+### Bug Fixes
+
+* **presence:** la tarjeta se activa al conectar por SSH y no al entrar en tmux ([c48dfd9](https://github.com/x0jonatanfp/discord-terminal-presence/commit/c48dfd91bf605670e8f907dc4381e87c6dcb058e))
+
 ## [1.5.0](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.4.0...v1.5.0) (2026-11-28)
 
 ### Features
