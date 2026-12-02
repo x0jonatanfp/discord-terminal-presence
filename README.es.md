@@ -180,7 +180,7 @@ Nunca publica texto del panel, títulos, prompts, comandos, nombres de tools, ru
 - **Detección heurística de actividad.** El clasificador busca palabras como `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` o `processing`, la frase `esc to interrupt` y caracteres spinner braille en las últimas 12 líneas o en el título del panel. Las mismas palabras en texto no relacionado de una TUI pueden marcar un frente como trabajando por error; al contrario, una tarea terminada puede quedarse en Idle hasta que el panel cambie.
 - **Corte por `Worked for` / `Cooked for`.** La actividad anterior a la última línea de ese tipo se ignora, para no reportar como activa una tarea ya completada.
 - **Paneles-agente de todas las sesiones, con tope.** Cada ciclo el probe ejecuta un `tmux list-panes -a`, se queda con los paneles cuyo comando es `claude`, `opencode`, `codex`, `freebuff` o `node`, y captura como máximo 32: primero las ventanas activas y después las de actividad más reciente. Un panel `node` cuenta como agente solo cuando `ps` muestra `claude`, `codex`, `opencode` o `freebuff` entre sus hijos, así que un servidor se descarta. Un panel que desaparece entre el listado y la captura cuenta como no trabajando y no rompe el ciclo. Un panel que queda fuera del tope no suma frentes trabajando. Los paneles con cualquier otro comando (un editor, una shell pelada) no se inspeccionan, así que un agente lanzado desde ahí no se detecta.
-- **Un vigilante por directorio de sesiones.** Un lock obsoleto con un PID vivo impide arrancar un segundo vigilante; es intencionado.
+- **Un vigilante por directorio de sesiones.** Un lock con un PID vivo escrito después del último arranque impide arrancar un segundo vigilante; es intencionado. Un lock o un fichero de sesión anteriores al último arranque se descartan aunque otro proceso use ahora ese PID.
 - **Solo Windows y Discord Desktop.** El vigilante usa el named pipe de Windows de Discord. Los tests corren en Linux o Windows y no necesitan Discord, SSH ni tmux.
 - **Los rate limits de Discord** pueden agrupar actualizaciones rápidas; el heartbeat de 60 segundos mantiene la tarjeta al día.
 - **Sin daemon remoto.** Si cae la conexión SSH, el probe termina y el vigilante reintenta; tras tres fallos consecutivos detiene el stream e informa `💤 Idle`.
@@ -194,7 +194,7 @@ Por defecto el log es `%LOCALAPPDATA%\discord-terminal-presence\watcher.log` y r
 - **Sin sesiones de tmux en el host:** la tarjeta muestra `💤 Idle` con el cronómetro del uptime. Al cerrar la última pestaña, se limpia la actividad y el vigilante termina.
 - **`Discord IPC ERROR`:** lee el código y el mensaje del log. Los errores de assets suelen indicar que la clave no existe en Art Assets.
 - **La actividad no cambia:** el vigilante mantiene el stream abierto y actualiza cuando cambia el estado. Debe existir al menos un fichero de sesión `<pid>.json` con el PID vivo.
-- **Reiniciar:** cierra todas las pestañas `presence`, espera unos segundos y vuelve a abrir el perfil. No borres a mano un lock cuyo PID siga vivo.
+- **Reiniciar:** cierra todas las pestañas `presence`, espera unos segundos y vuelve a abrir el perfil. No borres a mano un lock cuyo PID siga vivo y sea de este arranque.
 
 ## Desarrollo y tests
 
