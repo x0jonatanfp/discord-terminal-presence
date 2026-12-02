@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.6.1](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.6.0...v1.6.1) (2026-12-02)
+
+### Bug Fixes
+
+* **sessions:** descarta locks y sesiones anteriores al arranque del PC ([08936fb](https://github.com/x0jonatanfp/discord-terminal-presence/commit/08936fb15d17b65833b779301a1fa721fcf9e190))
+
 ## [1.6.0](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.5.0...v1.6.0) (2026-12-01)
 
 ### Features
