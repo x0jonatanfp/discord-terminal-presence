@@ -24,10 +24,12 @@ export function parseProbeArguments(argv) {
   return { watch: argv.includes('--watch') };
 }
 
+export const DEFAULT_WATCH_INTERVAL_MS = 2000;
+
 export async function watchProbeState({
   onState,
   collectState = collectProbeState,
-  intervalMs = 250,
+  intervalMs = DEFAULT_WATCH_INTERVAL_MS,
   ...options
 } = {}) {
   if (typeof onState !== 'function') throw new TypeError('onState es obligatorio.');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  detectAgent, detectWorking, parseSessionPanes, collectProbeState, watchProbeState,
+  detectAgent, detectWorking, parseSessionPanes, collectProbeState, watchProbeState, DEFAULT_WATCH_INTERVAL_MS,
   stopWhenDisconnected, parseProbeArguments, main,
 } from '../probe/state.mjs';
 import { createProbeAdapters } from '../infrastructure/probe-adapters.mjs';
@@ -233,4 +233,16 @@ test('stopWhenDisconnected detiene el probe al cerrarse stdin, stdout o ante EPI
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(stops, 1);
   }
+});
+
+test('watchProbeState consulta cada 2 segundos por defecto para no saturar la CPU', async () => {
+  assert.equal(DEFAULT_WATCH_INTERVAL_MS, 2000);
+  let calls = 0;
+  const watcher = await watchProbeState({
+    collectState: async () => { calls += 1; return { ok: true }; },
+    onState: () => {},
+  });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  watcher.stop();
+  assert.equal(calls, 1);
 });
