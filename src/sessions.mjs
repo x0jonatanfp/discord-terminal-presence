@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, readdir, rename, unlink } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { win32 } from 'node:path';
 
@@ -38,6 +39,17 @@ export function isProcessAlive(pid, kill = process.kill.bind(process)) {
   catch (error) { return error.code === 'EPERM'; }
 }
 
+const BOOT_MARGIN_MS = 5000;
+
+export function bootTimeMs(now = Date.now(), uptimeSeconds = os.uptime()) {
+  return now - uptimeSeconds * 1000;
+}
+
+async function writtenBeforeBoot(file, bootMs) {
+  try { return (await stat(file)).mtimeMs < bootMs - BOOT_MARGIN_MS; }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
 export async function registerSession(pid, sessionsDir, extra = {}) {
   if (!Number.isInteger(pid) || pid < 1) throw new TypeError('El PID de sesión no es válido.');
   sessionsDir = nativePath(sessionsDir);
@@ -58,7 +70,7 @@ export async function unregisterSession(pid, sessionsDir) {
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
 
-export async function listLiveSessionRecords(sessionsDir, { isAlive = isProcessAlive } = {}) {
+export async function listLiveSessionRecords(sessionsDir, { isAlive = isProcessAlive, bootMs = bootTimeMs() } = {}) {
   sessionsDir = nativePath(sessionsDir);
   let entries;
   try { entries = await readdir(sessionsDir, { withFileTypes: true }); }
@@ -71,7 +83,7 @@ export async function listLiveSessionRecords(sessionsDir, { isAlive = isProcessA
     const filenamePid = Number(entry.name.slice(0, -5));
     try {
       const record = JSON.parse(await readFile(file, 'utf8'));
-      if (record.pid !== filenamePid || !isAlive(filenamePid)) {
+      if (record.pid !== filenamePid || await writtenBeforeBoot(file, bootMs) || !isAlive(filenamePid)) {
         await unlink(file).catch((error) => { if (error.code !== 'ENOENT') throw error; });
         continue;
       }
@@ -104,7 +116,7 @@ async function readLock(lockPath) {
   }
 }
 
-export async function claimWatcherLock(lockPath, { pid = process.pid, claimPid, startupPid, isAlive = isProcessAlive, retries = 5 } = {}) {
+export async function claimWatcherLock(lockPath, { pid = process.pid, claimPid, startupPid, isAlive = isProcessAlive, retries = 5, bootMs = bootTimeMs() } = {}) {
   lockPath = nativePath(lockPath);
   await mkdir(path.dirname(lockPath), { recursive: true });
   for (let attempt = 0; attempt < retries; attempt += 1) {
@@ -123,9 +135,13 @@ export async function claimWatcherLock(lockPath, { pid = process.pid, claimPid, 
     if (existing?.invalid) return { acquired: false, reason: 'invalid-lock' };
     if (!existing) continue;
     if (existing.pid === pid) return { acquired: true, record: existing };
+    if (await writtenBeforeBoot(lockPath, bootMs)) {
+      await unlink(lockPath).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+      continue;
+    }
     if (claimPid && existing.pid === claimPid && isAlive(claimPid)) {
       if (existing.startupPid !== claimPid) {
-        const activeSessions = await listLiveSessions(sessionDirFromLock(lockPath), { isAlive });
+        const activeSessions = await listLiveSessions(sessionDirFromLock(lockPath), { isAlive, bootMs });
         if (activeSessions.length > 0) return { acquired: false, reason: 'already-running', pid: existing.pid };
       }
       const replacement = { pid };

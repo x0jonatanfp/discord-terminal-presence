@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { win32 } from 'node:path';
-import { claimWatcherLock, defaultSessionsDir, isProcessAlive, listLiveSessions, registerSession, releaseWatcherLock, unregisterSession, watcherLockPath } from '../src/sessions.mjs';
+import { bootTimeMs, claimWatcherLock, defaultSessionsDir, isProcessAlive, listLiveSessions, registerSession, releaseWatcherLock, unregisterSession, watcherLockPath } from '../src/sessions.mjs';
 
 async function tempDirectory(t) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'terminal-sessions-'));
@@ -88,4 +88,39 @@ test('deriva ruta de sesiones de LOCALAPPDATA y ruta del lock', async (t) => {
   const sessionsDir = defaultSessionsDir({ LOCALAPPDATA: 'C:\\Users\\tester\\AppData\\Local' }, 'win32');
   assert.equal(sessionsDir, win32.join('C:\\Users\\tester\\AppData\\Local', 'discord-terminal-presence', 'sessions'));
   assert.equal(watcherLockPath(sessionsDir), 'C:/Users/tester/AppData/Local/discord-terminal-presence/watcher.lock');
+});
+
+test('bootTimeMs resta el uptime a la hora actual', () => {
+  assert.equal(bootTimeMs(1_000_000, 100), 900_000);
+});
+
+test('un lock anterior al arranque se descarta aunque su PID lo use otro proceso', async (t) => {
+  const root = await tempDirectory(t);
+  const lockPath = watcherLockPath(path.join(root, 'sessions'));
+  await claimWatcherLock(lockPath, { pid: 8860, isAlive: () => true });
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  await utimes(lockPath, hourAgo, hourAgo);
+  const bootMs = Date.now() - 60_000;
+  assert.deepEqual(await claimWatcherLock(lockPath, { pid: 200, isAlive: () => true, bootMs }), { acquired: true, record: { pid: 200 } });
+  assert.equal(JSON.parse(await readFile(lockPath, 'utf8')).pid, 200);
+});
+
+test('un lock posterior al arranque con PID vivo sigue bloqueando', async (t) => {
+  const root = await tempDirectory(t);
+  const lockPath = watcherLockPath(path.join(root, 'sessions'));
+  await claimWatcherLock(lockPath, { pid: 100, isAlive: () => true });
+  const bootMs = Date.now() - 3_600_000;
+  assert.deepEqual(await claimWatcherLock(lockPath, { pid: 200, isAlive: () => true, bootMs }), { acquired: false, reason: 'already-running', pid: 100 });
+});
+
+test('una sesión anterior al arranque se limpia aunque su PID esté vivo', async (t) => {
+  const root = await tempDirectory(t);
+  const sessionsDir = path.join(root, 'sessions');
+  const stale = await registerSession(300, sessionsDir);
+  await registerSession(301, sessionsDir);
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  await utimes(stale, hourAgo, hourAgo);
+  const bootMs = Date.now() - 60_000;
+  assert.deepEqual(await listLiveSessions(sessionsDir, { isAlive: () => true, bootMs }), [301]);
+  assert.deepEqual(await readdir(sessionsDir), ['301.json']);
 });
