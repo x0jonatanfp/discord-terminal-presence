@@ -2,11 +2,11 @@
 
 **Español** | [English](README.md)
 
-Presencia enriquecida de Discord para las sesiones de tmux de un host Linux remoto. Un pequeño vigilante corre en Windows, donde vive el named pipe local de Discord, y mantiene tu tarjeta de Discord sincronizada con el host: cuántos frentes de tmux hay abiertos y cuántos trabajan ahora. La tarjeta sale en cuanto la pestaña del perfil dedicado de Windows Terminal está conectada por SSH, antes de entrar en tmux, y nunca publica texto de la conversación, nombres de agente, nombres de proyecto ni rutas.
+Presencia enriquecida de Discord para las sesiones de tmux de un host Linux remoto. Un pequeño vigilante corre en Windows, donde vive el named pipe local de Discord, y mantiene tu tarjeta de Discord sincronizada con el host: cuántos frentes de tmux hay abiertos y cuántos agentes trabajan ahora. La tarjeta sale en cuanto la pestaña del perfil dedicado de Windows Terminal está conectada por SSH, antes de entrar en tmux, y nunca publica texto de la conversación, nombres de agente, nombres de proyecto ni rutas.
 
 ## Qué problema resuelve
 
-Cuando trabajas por SSH desde Windows dentro de tmux, Discord solo sabe que hay alguna aplicación abierta. Con una pestaña por proyecto y varios agentes (Claude, Codex, OpenCode, Freebuff) trabajando a la vez, no hay forma de ver de un vistazo cuánto trabajo hay en marcha. Este proyecto lee metadatos de tmux y las últimas líneas de cada panel-agente del host, los agrupa por sesión de tmux y publica solo dos cuentas: frentes abiertos y frentes trabajando. Toda sesión de tmux es un frente, tenga agente o no.
+Cuando trabajas por SSH desde Windows dentro de tmux, Discord solo sabe que hay alguna aplicación abierta. Con una pestaña por proyecto y varios agentes (Claude, Codex, OpenCode, Freebuff) trabajando a la vez, no hay forma de ver de un vistazo cuánto trabajo hay en marcha. Este proyecto lee metadatos de tmux y las últimas líneas de cada panel-agente del host, y publica solo dos cuentas: frentes abiertos (sesiones de tmux) y agentes trabajando. Toda sesión de tmux es un frente, tenga agente o no.
 
 La arquitectura tiene dos partes:
 
@@ -46,7 +46,7 @@ Todos los hosts, usuarios y rutas de este repositorio son placeholders (`your-se
    node src/index.mjs --once
    ```
 
-`--once` imprime el JSON del probe, por ejemplo `{"ok":true,"idle":false,"sessionsTotal":3,"sessionsWorking":1,"bootSeconds":1795911833}`. Sale con código 2 si falta la configuración o no es válida, y con código 1 si falla la consulta SSH o el probe no acepta un argumento.
+`--once` imprime el JSON del probe, por ejemplo `{"ok":true,"idle":false,"sessionsTotal":3,"agentsWorking":1,"bootSeconds":1795911833}`. Sale con código 2 si falta la configuración o no es válida, y con código 1 si falla la consulta SSH o el probe no acepta un argumento.
 
 ## Crear la aplicación de Discord
 
@@ -126,9 +126,9 @@ La tarjeta tiene dos líneas:
 | Ninguna sesión de tmux en el host | `💤 Idle` | (vacía) |
 | `F` frentes abiertos, ninguno trabajando | `🧭 Orchestrating F fronts` | `💤 Idle` |
 | `F` frentes abiertos, uno trabajando | `🧭 Orchestrating F fronts` | `💻 Working..` |
-| `F` frentes abiertos, `N` trabajando | `🧭 Orchestrating F fronts` | `💻 Working xN` |
+| `F` frentes abiertos, `N` agentes trabajando | `🧭 Orchestrating F fronts` | `💻 Working xN` |
 
-`F` es el número de sesiones de tmux del host. `N` es cuántas de esas sesiones tienen al menos un panel-agente trabajando. Con un solo frente la tarjeta conserva la misma forma (`🧭 Orchestrating 1 front`) y nunca nombra a un agente ni a un proyecto. Un heartbeat reenvía la misma actividad cada 60 segundos.
+`F` es el número de sesiones de tmux del host. `N` es cuántos paneles-agente trabajan, en cualquier sesión o ventana: dos agentes trabajando en la misma sesión cuentan dos. Con un solo frente la tarjeta conserva la misma forma (`🧭 Orchestrating 1 front`) y nunca nombra a un agente ni a un proyecto. Un heartbeat reenvía la misma actividad cada 60 segundos.
 
 La tarjeta lleva además el cronómetro de Discord, puesto a la hora de arranque del host: cuenta el uptime del servidor y acumula horas mientras el host siga encendido. El cronómetro corre también con cero frentes. Solo la tarjeta `💤 Idle` que se publica cuando el vigilante no tiene estado del probe (tras tres fallos del stream) va sin cronómetro.
 
@@ -169,7 +169,7 @@ Un servidor vacío no es un error: cuando `tmux list-panes -a` responde `no serv
 El vigilante publica en Discord:
 
 - `🧭 Orchestrating F fronts`: número de sesiones de tmux del host.
-- `💤 Idle`, `💻 Working..` o `💻 Working xN`: número de esas sesiones con al menos un panel-agente trabajando.
+- `💤 Idle`, `💻 Working..` o `💻 Working xN`: número de paneles-agente trabajando.
 - Las claves de imagen configuradas en `assets`, si las hay.
 - El inicio del cronómetro de Discord, con la hora de arranque del host. Solo la tarjeta `💤 Idle` sin estado del probe va sin cronómetro.
 
@@ -179,7 +179,7 @@ Nunca publica texto del panel, títulos, prompts, comandos, nombres de tools, ru
 
 - **Detección heurística de actividad.** El clasificador busca palabras como `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` o `processing`, la frase `esc to interrupt` y caracteres spinner braille en las últimas 12 líneas o en el título del panel. Las mismas palabras en texto no relacionado de una TUI pueden marcar un frente como trabajando por error; al contrario, una tarea terminada puede quedarse en Idle hasta que el panel cambie.
 - **Corte por `Worked for` / `Cooked for`.** La actividad anterior a la última línea de ese tipo se ignora, para no reportar como activa una tarea ya completada.
-- **Paneles-agente de todas las sesiones, con tope.** Cada 2 segundos el probe ejecuta un `tmux list-panes -a`, se queda con los paneles cuyo comando es `claude`, `opencode`, `codex`, `freebuff` o `node`, y captura como máximo 32: primero las ventanas activas y después las de actividad más reciente. Un panel `node` cuenta como agente solo cuando `ps` muestra `claude`, `codex`, `opencode` o `freebuff` entre sus hijos, así que un servidor se descarta. Un panel que desaparece entre el listado y la captura cuenta como no trabajando y no rompe el ciclo. Un panel que queda fuera del tope no suma frentes trabajando. Los paneles con cualquier otro comando (un editor, una shell pelada) no se inspeccionan, así que un agente lanzado desde ahí no se detecta.
+- **Paneles-agente de todas las sesiones, con tope.** Cada 2 segundos el probe ejecuta un `tmux list-panes -a`, se queda con los paneles cuyo comando es `claude`, `opencode`, `codex`, `freebuff` o `node`, y captura como máximo 32: primero las ventanas activas y después las de actividad más reciente. Un panel `node` cuenta como agente solo cuando `ps` muestra `claude`, `codex`, `opencode` o `freebuff` entre sus hijos, así que un servidor se descarta. Un panel que desaparece entre el listado y la captura cuenta como no trabajando y no rompe el ciclo. Un panel que queda fuera del tope no suma agentes trabajando. Los paneles con cualquier otro comando (un editor, una shell pelada) no se inspeccionan, así que un agente lanzado desde ahí no se detecta.
 - **Un vigilante por directorio de sesiones.** Un lock con un PID vivo escrito después del último arranque impide arrancar un segundo vigilante; es intencionado. Un lock o un fichero de sesión anteriores al último arranque se descartan aunque otro proceso use ahora ese PID.
 - **Solo Windows y Discord Desktop.** El vigilante usa el named pipe de Windows de Discord. Los tests corren en Linux o Windows y no necesitan Discord, SSH ni tmux.
 - **Los rate limits de Discord** pueden agrupar actualizaciones rápidas; el heartbeat de 60 segundos mantiene la tarjeta al día.

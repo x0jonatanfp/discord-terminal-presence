@@ -2,11 +2,11 @@
 
 [Español](README.es.md) | **English**
 
-Discord Rich Presence for the tmux sessions of a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with the host: how many tmux fronts are open and how many are working right now. The card appears as soon as a tab of the dedicated Windows Terminal profile is connected over SSH, before you enter tmux, and it never publishes conversation text, agent names, project names or paths.
+Discord Rich Presence for the tmux sessions of a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with the host: how many tmux fronts are open and how many agents are working right now. The card appears as soon as a tab of the dedicated Windows Terminal profile is connected over SSH, before you enter tmux, and it never publishes conversation text, agent names, project names or paths.
 
 ## The problem it solves
 
-When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With one terminal tab per project and several agents (Claude, Codex, OpenCode, Freebuff) running at the same time, there is no way to tell at a glance how much work is in flight. This project reads tmux metadata and the last lines of every agent pane on the host, groups them by tmux session, and publishes only two counts: open fronts and working fronts. Every tmux session is a front, with or without an agent.
+When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With one terminal tab per project and several agents (Claude, Codex, OpenCode, Freebuff) running at the same time, there is no way to tell at a glance how much work is in flight. This project reads tmux metadata and the last lines of every agent pane on the host, and publishes only two counts: open fronts (tmux sessions) and working agents. Every tmux session is a front, with or without an agent.
 
 The architecture has two parts:
 
@@ -46,7 +46,7 @@ All hosts, users and paths in this repository are placeholders (`your-server.exa
    node src/index.mjs --once
    ```
 
-`--once` prints the probe JSON, for example `{"ok":true,"idle":false,"sessionsTotal":3,"sessionsWorking":1,"bootSeconds":1795911833}`. It exits with code 2 when the configuration is missing or invalid, and with code 1 when the SSH query fails or the probe does not accept an argument.
+`--once` prints the probe JSON, for example `{"ok":true,"idle":false,"sessionsTotal":3,"agentsWorking":1,"bootSeconds":1795911833}`. It exits with code 2 when the configuration is missing or invalid, and with code 1 when the SSH query fails or the probe does not accept an argument.
 
 ## Creating the Discord application
 
@@ -126,9 +126,9 @@ The card has two lines:
 | No tmux session on the host | `💤 Idle` | (empty) |
 | `F` open fronts, none working | `🧭 Orchestrating F fronts` | `💤 Idle` |
 | `F` open fronts, one working | `🧭 Orchestrating F fronts` | `💻 Working..` |
-| `F` open fronts, `N` working | `🧭 Orchestrating F fronts` | `💻 Working xN` |
+| `F` open fronts, `N` agents working | `🧭 Orchestrating F fronts` | `💻 Working xN` |
 
-`F` is the number of tmux sessions on the host. `N` is how many of those sessions have at least one agent pane working. With a single front the card keeps the same shape (`🧭 Orchestrating 1 front`) and never names an agent or a project. A heartbeat re-sends the same activity every 60 seconds.
+`F` is the number of tmux sessions on the host. `N` is how many agent panes are working, in any session or window: two agents working in the same session count as two. With a single front the card keeps the same shape (`🧭 Orchestrating 1 front`) and never names an agent or a project. A heartbeat re-sends the same activity every 60 seconds.
 
 The card also carries Discord's elapsed timer, set to the host's boot time: it counts the server uptime and accumulates hours while the host stays up. The timer runs even with zero fronts. Only the `💤 Idle` card published while the watcher has no probe state (after three stream failures) has no timer.
 
@@ -169,7 +169,7 @@ An empty server is not an error: when `tmux list-panes -a` reports `no server ru
 The watcher publishes to Discord:
 
 - `🧭 Orchestrating F fronts`: number of tmux sessions on the host.
-- `💤 Idle`, `💻 Working..` or `💻 Working xN`: number of those sessions with at least one agent pane working.
+- `💤 Idle`, `💻 Working..` or `💻 Working xN`: number of agent panes working.
 - Optional image asset keys configured in `assets`.
 - The start of Discord's elapsed timer, with the host boot time. Only the `💤 Idle` card without probe state has no timer.
 
@@ -179,7 +179,7 @@ It never publishes pane text, titles, prompts, commands, tool names, file paths,
 
 - **Heuristic activity detection.** The classifier looks for words such as `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` or `processing`, for `esc to interrupt`, and for braille spinner characters in the last 12 lines or in the pane title. The same words in unrelated TUI text can produce a false working front; conversely, a finished task can remain idle until the pane changes.
 - **`Worked for` / `Cooked for` cut-off.** Activity before the last such line is ignored, so a completed task is not reported as working.
-- **Agent panes of every session, with a cap.** Every 2 seconds the probe runs one `tmux list-panes -a`, keeps the panes whose command is `claude`, `opencode`, `codex`, `freebuff` or `node`, and captures at most 32 of them: active windows first, then the most recently active windows. A `node` pane counts as an agent only when `ps` shows `claude`, `codex`, `opencode` or `freebuff` among its children, so a server is skipped. A pane that disappears between listing and capture counts as not working and does not break the cycle. A pane left out of the cap does not add working fronts. Panes whose command is anything else (an editor, a bare shell) are not inspected, so an agent started from there is not detected.
+- **Agent panes of every session, with a cap.** Every 2 seconds the probe runs one `tmux list-panes -a`, keeps the panes whose command is `claude`, `opencode`, `codex`, `freebuff` or `node`, and captures at most 32 of them: active windows first, then the most recently active windows. A `node` pane counts as an agent only when `ps` shows `claude`, `codex`, `opencode` or `freebuff` among its children, so a server is skipped. A pane that disappears between listing and capture counts as not working and does not break the cycle. A pane left out of the cap does not add working agents. Panes whose command is anything else (an editor, a bare shell) are not inspected, so an agent started from there is not detected.
 - **One watcher per session directory.** A lock whose PID is alive and was written after the last boot prevents a second watcher from starting; this is intentional. A lock or session file older than the last boot is discarded even if another process now uses that PID.
 - **Windows and Discord Desktop only.** The watcher uses Discord's Windows named pipe. The tests run on Linux or Windows and do not need Discord, SSH or tmux.
 - **Discord rate limits** may coalesce rapid updates; the 60-second heartbeat keeps the card fresh.
