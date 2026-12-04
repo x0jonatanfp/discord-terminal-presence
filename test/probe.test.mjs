@@ -91,7 +91,7 @@ test('probe cuenta el panel-agente del host y si trabaja', async () => {
   for (const [command, capture, working] of cases) {
     const fake = fakeProbe({ command, capture });
     const state = await collectProbeState(fake);
-    assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 1, sessionsWorking: working ? 1 : 0, bootSeconds: 1795911833 });
+    assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 1, agentsWorking: working ? 1 : 0, bootSeconds: 1795911833 });
     assert.ok(fake.calls.some(({ args }) => args[0] === 'capture-pane' && args.includes('%18')));
   }
 });
@@ -102,7 +102,7 @@ test('sin servidor de tmux la sonda informa cero frentes con la hora de arranque
     'error connecting to /tmp/tmux-1000/default (No such file or directory)',
   ]) {
     const state = await collectProbeState({ execFile: failingTmux(stderr), readFile: fakeProbe().readFile });
-    assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0, bootSeconds: 1795911833 });
+    assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 0, agentsWorking: 0, bootSeconds: 1795911833 });
   }
 });
 
@@ -122,7 +122,7 @@ test('watchProbeState emite solo cambios TUI y deja de emitir al detenerse', asy
   let calls = 0;
   const collectState = async () => {
     calls += 1;
-    return { ok: true, idle: false, sessionsTotal: 2, sessionsWorking: calls < 4 ? 1 : 0 };
+    return { ok: true, idle: false, sessionsTotal: 2, agentsWorking: calls < 4 ? 1 : 0 };
   };
   const watcher = await watchProbeState({
     intervalMs: 10, collectState,
@@ -131,8 +131,8 @@ test('watchProbeState emite solo cambios TUI y deja de emitir al detenerse', asy
   await new Promise((resolve) => setTimeout(resolve, 60));
   watcher.stop();
   assert.deepEqual(seen, [
-    { ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 1 },
-    { ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 0 },
+    { ok: true, idle: false, sessionsTotal: 2, agentsWorking: 1 },
+    { ok: true, idle: false, sessionsTotal: 2, agentsWorking: 0 },
   ]);
   const total = seen.length;
   await new Promise((resolve) => setTimeout(resolve, 30));

@@ -19,20 +19,20 @@ function idleActivity(assets, timestamps) {
   return idle;
 }
 
-function workingState(sessionsWorking) {
-  if (sessionsWorking === 0) return '💤 Idle';
-  return sessionsWorking === 1 ? '💻 Working..' : `💻 Working x${sessionsWorking}`;
+function workingState(agentsWorking) {
+  if (agentsWorking === 0) return '💤 Idle';
+  return agentsWorking === 1 ? '💻 Working..' : `💻 Working x${agentsWorking}`;
 }
 
 export function buildActivity(state, assets = {}) {
   if (state?.idle === true) return idleActivity(assets);
 
-  const { sessionsTotal, sessionsWorking, bootSeconds } = state ?? {};
+  const { sessionsTotal, agentsWorking, bootSeconds } = state ?? {};
   if (!Number.isInteger(sessionsTotal) || sessionsTotal < 0) {
     throw new TypeError('sessionsTotal debe ser un entero mayor o igual que 0.');
   }
-  if (!Number.isInteger(sessionsWorking) || sessionsWorking < 0 || sessionsWorking > sessionsTotal) {
-    throw new TypeError('sessionsWorking debe ser un entero entre 0 y sessionsTotal.');
+  if (!Number.isInteger(agentsWorking) || agentsWorking < 0) {
+    throw new TypeError('agentsWorking debe ser un entero mayor o igual que 0.');
   }
   if (!Number.isInteger(bootSeconds) || bootSeconds < 0) {
     throw new TypeError('bootSeconds debe ser un entero mayor o igual que 0.');
@@ -43,7 +43,7 @@ export function buildActivity(state, assets = {}) {
 
   const activity = {
     details: truncateUtf8(`🧭 Orchestrating ${sessionsTotal} ${sessionsTotal === 1 ? 'front' : 'fronts'}`),
-    state: workingState(sessionsWorking),
+    state: workingState(agentsWorking),
     timestamps,
     instance: false,
   };

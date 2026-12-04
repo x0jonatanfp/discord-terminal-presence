@@ -12,7 +12,7 @@ export function parseProbeOutput(output) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('El probe remoto devolvió un JSON inválido.');
   if (state.ok !== true) throw new Error('El probe remoto informó ok distinto de true.');
   if (typeof state.idle !== 'boolean') throw new Error('El probe remoto no informó idle.');
-  if (!state.idle && (!Number.isInteger(state.sessionsTotal) || !Number.isInteger(state.sessionsWorking) || !Number.isInteger(state.bootSeconds))) {
+  if (!state.idle && (!Number.isInteger(state.sessionsTotal) || !Number.isInteger(state.agentsWorking) || !Number.isInteger(state.bootSeconds))) {
     throw new Error('El probe remoto omitió los contadores de frentes o la hora de arranque del servidor.');
   }
   return state;

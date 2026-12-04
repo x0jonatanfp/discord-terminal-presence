@@ -17,7 +17,7 @@ async function configFile(t, { sessionsDir } = {}) {
   return { file, dir };
 }
 
-const state = { ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 1, bootSeconds: 1795911833 };
+const state = { ok: true, idle: false, sessionsTotal: 2, agentsWorking: 1, bootSeconds: 1795911833 };
 
 function harness(
   states = [],
@@ -128,7 +128,7 @@ test('un estado idle publica la tarjeta Idle', async (t) => {
 });
 
 test('con una pestaña viva abre el stream una vez aunque cambien las pestañas', async (t) => {
-  const idleFronts = { ...state, sessionsWorking: 0 };
+  const idleFronts = { ...state, agentsWorking: 0 };
   let reads = 0;
   const h = harness([state, idleFronts], { finishWhen: (activity, sent) => sent.length === 2 });
   h.options.configPath = (await configFile(t)).file;
@@ -173,7 +173,7 @@ test('con varias sesiones activas el watcher sigue publicando y termina con SIGI
 });
 
 test('un estado inválido del probe no mata el bucle', async (t) => {
-  const h = harness([{ ...state, sessionsWorking: 5 }, state], { finishWhen: (activity) => activity.state === '💻 Working..' });
+  const h = harness([{ ...state, agentsWorking: -1 }, state], { finishWhen: (activity) => activity.state === '💻 Working..' });
   h.options.configPath = (await configFile(t)).file;
   h.options.sleepFn = async () => {};
   await run(h.options);

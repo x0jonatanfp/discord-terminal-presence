@@ -35,10 +35,10 @@ test('el stream parsea líneas NDJSON y las entrega en cuanto llegan', () => {
     onError: (error) => errors.push(error),
   });
   child.stdout.emit('data', '{"ok":true,"idle":true}\n{"ok":true,"idle":false,"sessionsTotal":2');
-  child.stdout.emit('data', ',"sessionsWorking":1}\n');
+  child.stdout.emit('data', ',"agentsWorking":1}\n');
   assert.deepEqual(received, [
     { ok: true, idle: true },
-    { ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 1 },
+    { ok: true, idle: false, sessionsTotal: 2, agentsWorking: 1 },
   ]);
   assert.equal(errors.length, 0);
   stream.stop();
@@ -106,15 +106,15 @@ test('runSshCommand rechaza por timeout y mata el proceso', async () => {
 });
 
 test('parsea probe activo y rechaza salida JSON inválida, ok false o contadores ausentes', () => {
-  const active = { ok: true, idle: false, sessionsTotal: 12, sessionsWorking: 3, bootSeconds: 1795911833 };
+  const active = { ok: true, idle: false, sessionsTotal: 12, agentsWorking: 3, bootSeconds: 1795911833 };
   assert.deepEqual(parseProbeOutput(JSON.stringify(active)), active);
   assert.throws(() => parseProbeOutput('not json'), /JSON válido/);
   assert.throws(() => parseProbeOutput('{"ok":false}'), /ok distinto de true/);
   assert.throws(() => parseProbeOutput('{"ok":true}'), /no informó idle/);
   assert.throws(() => parseProbeOutput('{"ok":true,"idle":false,"sessionsTotal":12}'), /contadores de frentes/);
-  assert.throws(() => parseProbeOutput('{"ok":true,"idle":false,"sessionsWorking":3}'), /contadores de frentes/);
-  assert.throws(() => parseProbeOutput('{"ok":true,"idle":false,"sessionsTotal":12,"sessionsWorking":3}'), /hora de arranque/);
-  assert.throws(() => parseProbeOutput('{"ok":true,"idle":false,"sessionsTotal":12,"sessionsWorking":3,"bootSeconds":1.5}'), /hora de arranque/);
+  assert.throws(() => parseProbeOutput('{"ok":true,"idle":false,"agentsWorking":3}'), /contadores de frentes/);
+  assert.throws(() => parseProbeOutput('{"ok":true,"idle":false,"sessionsTotal":12,"agentsWorking":3}'), /hora de arranque/);
+  assert.throws(() => parseProbeOutput('{"ok":true,"idle":false,"sessionsTotal":12,"agentsWorking":3,"bootSeconds":1.5}'), /hora de arranque/);
 });
 
 test('la salida remota idle se acepta', () => {

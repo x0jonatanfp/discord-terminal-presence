@@ -56,7 +56,7 @@ test('cuenta frentes de todas las sesiones y no necesita clientes de tmux', asyn
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 3, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 3, agentsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
 });
 
@@ -68,7 +68,7 @@ test('una sesión sin agente suma como frente aunque no trabaje', async () => {
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 0, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 2, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, ['%a1']);
 });
@@ -81,7 +81,7 @@ test('una sesión con solo zsh y sudo es un frente', async () => {
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 0, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 1, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, []);
 });
@@ -89,7 +89,7 @@ test('una sesión con solo zsh y sudo es un frente', async () => {
 test('sin ningún panel en el host devuelve cero frentes con la hora de arranque', async () => {
   const system = fakeSystem();
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 0, sessionsWorking: 0, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 0, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, []);
 });
@@ -102,7 +102,7 @@ test('un panel node sin hijo de agente no se captura ni cuenta como trabajo', as
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 1, agentsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, ['%a1']);
   assert.deepEqual(system.inspectedChildren, [20]);
@@ -113,20 +113,35 @@ test('un panel node con hijo freebuff cuenta como agente', async () => {
     panes: [{ paneId: '%a1', session: 'alpha', command: 'node', childArguments: 'node /x/freebuff/index.js', capture: '⠋ Working' }],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 1, agentsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, ['%a1']);
 });
 
-test('dos paneles trabajando en la misma sesión cuentan como un frente trabajando', async () => {
+test('dos agentes trabajando en la misma sesión cuentan como dos', async () => {
   const system = fakeSystem({
     panes: [
       { paneId: '%a1', session: 'alpha', capture: '⠋ Working' },
       { paneId: '%a2', session: 'alpha', capture: '✳ Thinking…' },
+      { paneId: '%a3', session: 'alpha', capture: '> listo' },
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 1, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 1, agentsWorking: 2, bootSeconds: BOOT_SECONDS,
+  });
+});
+
+test('agentes trabajando en ventanas de fondo de una sesión suman cada uno', async () => {
+  const system = fakeSystem({
+    panes: [
+      { paneId: '%a1', session: 'alpha', capture: '> listo' },
+      { paneId: '%a2', session: 'alpha', windowActive: false, command: 'node', childArguments: 'node /x/freebuff/index.js', capture: '⠋ Working' },
+      { paneId: '%a3', session: 'alpha', windowActive: false, command: 'node', childArguments: 'node /x/freebuff/index.js', capture: '⠋ Working' },
+      { paneId: '%b1', session: 'beta', capture: '⠋ Working' },
+    ],
+  });
+  assert.deepEqual(await readPanelState(system), {
+    ok: true, idle: false, sessionsTotal: 2, agentsWorking: 3, bootSeconds: BOOT_SECONDS,
   });
 });
 
@@ -134,7 +149,7 @@ test('con más de 32 paneles-agente captura 32 y sessionsTotal cuenta todas las 
   const panes = Array.from({ length: 40 }, (_, index) => ({ paneId: `%p${index}`, session: `s${index}` }));
   const system = fakeSystem({ panes });
   const state = await readPanelState(system);
-  assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 40, sessionsWorking: 0, bootSeconds: BOOT_SECONDS });
+  assert.deepEqual(state, { ok: true, idle: false, sessionsTotal: 40, agentsWorking: 0, bootSeconds: BOOT_SECONDS });
   assert.equal(system.captures.length, 32);
   assert.equal(new Set(system.captures).size, 32);
 });
@@ -147,7 +162,7 @@ test('un capturePane que falla cuenta como no trabajando y no rompe el ciclo', a
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 2, sessionsWorking: 1, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 2, agentsWorking: 1, bootSeconds: BOOT_SECONDS,
   });
 });
 
