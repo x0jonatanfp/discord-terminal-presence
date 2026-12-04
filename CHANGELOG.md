@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.7.0](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.6.1...v1.7.0) (2026-12-04)
+
+### Features
+
+* **presence:** Working xN cuenta agentes trabajando y no sesiones ([723688f](https://github.com/x0jonatanfp/discord-terminal-presence/commit/723688fed7987df4fffb833c0822468d36a53bf3))
+
 ## [1.6.1](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.6.0...v1.6.1) (2026-12-02)
 
 ### Bug Fixes
