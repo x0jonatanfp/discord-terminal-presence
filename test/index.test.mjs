@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { run } from '../src/index.mjs';
 
-async function configFile(t, { sessionsDir } = {}) {
+async function configFile(t, { sessionsDir, pollIntervalMs = 5000 } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'discord-presence-run-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'config.json');
   await writeFile(file, JSON.stringify({
-    applicationId: 'test-app', pollIntervalMs: 5000,
+    applicationId: 'test-app', pollIntervalMs,
     ssh: { host: 'remote', port: 22, user: 'tester' },
     ...(sessionsDir ? { sessionsDir } : {}),
   }));
@@ -21,7 +21,7 @@ const state = { ok: true, idle: false, sessionsTotal: 2, agentsWorking: 1, bootS
 
 function harness(
   states = [],
-  { sessions = [123, 456], lock = { acquired: true }, clockStep = 1000, finishWhen } = {},
+  { sessions = [123, 456], lock = { acquired: true }, clockStep = 1000, finishWhen, onSend } = {},
 ) {
   const sent = [];
   const logs = [];
@@ -30,10 +30,12 @@ function harness(
   const queue = [...states];
   const discord = {
     connected: false,
-    async connect() { this.connected = true; },
+    connects: 0,
+    async connect() { this.connects += 1; this.connected = true; },
     setActivity(activity) {
       sent.push(activity);
       if (finishWhen?.(activity, sent)) process.emit('SIGINT');
+      onSend?.(activity, sent, discord);
     },
     close() { this.connected = false; },
   };
@@ -57,7 +59,7 @@ function harness(
     return { stop() { stopped = true; clearTimeout(timer); } };
   };
   return {
-    sent, logs, get streamOpens() { return streamOpens; },
+    sent, logs, discord, get streamOpens() { return streamOpens; },
     options: {
       argv: [], configPath: undefined,
       query: async () => state,
@@ -170,6 +172,56 @@ test('con varias sesiones activas el watcher sigue publicando y termina con SIGI
   h.options.configPath = (await configFile(t)).file;
   await run(h.options);
   assert.equal(h.sent.length, 1);
+});
+
+function deferredSignals() {
+  const handlers = new Map();
+  return {
+    once: (type, handler) => handlers.set(type, handler),
+    removeListener: (type) => handlers.delete(type),
+    stop: () => handlers.get('SIGINT')?.(),
+  };
+}
+
+test('reconecta con Discord y reenvía la actividad aunque el stream no emita estados', async (t) => {
+  const h = harness([state], {
+    finishWhen: (activity, sent) => sent.length === 2,
+    onSend: (activity, sent, discord) => { if (sent.length === 1) discord.connected = false; },
+  });
+  h.options.configPath = (await configFile(t, { pollIntervalMs: 2000 })).file;
+  await run(h.options);
+  assert.equal(h.sent.length, 2);
+  assert.deepEqual(h.sent[1], h.sent[0]);
+  assert.equal(h.discord.connects, 2);
+  assert.equal(h.streamOpens, 1);
+});
+
+test('reenvía el heartbeat sin estados nuevos del stream', async (t) => {
+  let clock = 0;
+  const h = harness([state], { finishWhen: (activity, sent) => sent.length === 2 });
+  h.options.configPath = (await configFile(t, { pollIntervalMs: 2000 })).file;
+  h.options.now = () => (clock += 60000);
+  await run(h.options);
+  assert.equal(h.sent.length, 2);
+  assert.deepEqual(h.sent[1], h.sent[0]);
+  assert.equal(h.streamOpens, 1);
+});
+
+test('sin ningún estado del stream no publica actividad', async (t) => {
+  const signals = deferredSignals();
+  let reads = 0;
+  const h = harness([]);
+  h.options.configPath = (await configFile(t, { pollIntervalMs: 2000 })).file;
+  h.options.signals = signals;
+  h.options.sessionReader = async () => {
+    reads += 1;
+    if (reads === 3) setTimeout(() => signals.stop(), 0);
+    return [123];
+  };
+  await run(h.options);
+  assert.deepEqual(h.sent, []);
+  assert.equal(h.discord.connects, 0);
+  assert.equal(reads >= 3, true);
 });
 
 test('un estado inválido del probe no mata el bucle', async (t) => {

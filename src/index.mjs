@@ -81,11 +81,13 @@ export async function run({
   let stream = null;
   let pendingState = null;
   let resolveState = null;
+  let lastState = null;
   let streamFailures = 0;
   let closingStream = false;
 
   const closeStream = () => {
     if (!stream) return;
+    lastState = null;
     closingStream = true;
     const current = stream;
     stream = null;
@@ -171,9 +173,13 @@ export async function run({
       if (!stream && streamFailures < MAX_STREAM_FAILURES) openStream();
       let state;
       if (stream) {
-        state = await nextState(config.pollIntervalMs);
-        if (state === undefined) continue;
-        streamFailures = 0;
+        const received = await nextState(config.pollIntervalMs);
+        if (received !== undefined) {
+          lastState = received;
+          streamFailures = 0;
+        }
+        if (lastState === null) continue;
+        state = lastState;
       } else {
         state = { ok: true, idle: true };
       }
