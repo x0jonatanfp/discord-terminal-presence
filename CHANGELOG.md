@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.7.1](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.7.0...v1.7.1) (2026-12-07)
+
+### Bug Fixes
+
+* **watcher:** reconecta con Discord aunque no cambie el estado ([06069c7](https://github.com/x0jonatanfp/discord-terminal-presence/commit/06069c701babab6cda52215bf8475b5bff866fd9))
+
 ## [1.7.0](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.6.1...v1.7.0) (2026-12-04)
 
 ### Features
