@@ -81,6 +81,26 @@ test('detecta señales TUI actuales y descarta historial anterior a Worked for/C
   assert.equal(detectWorking('\u001b[32m⠋ Working...\u001b[0m'), true);
 });
 
+test('detecta shell en segundo plano en el pie de Claude Code y Codex', () => {
+  const cases = [
+    ['✻ Worked for 20s\n  ⏵⏵ bypass permissions on · 1 shell · ↓ to manage', true],
+    ['✻ Worked for 20s\n  ⏵⏵ bypass permissions on · 2 shells · ↓ to manage', true],
+    ['Worked for 20s\n  1 shell · ↓ to manage', true],
+    ['  ⏵⏵ auto mode on · 1 shell · ↓ to manage                                                                        /rc', true],
+    ['Worked for 20s\n  ⏵⏵ auto mode on · 1 shell · ↓ to manage                                                                        /rc', true],
+    ['Worked for 20s\n  ⏵⏵ bypass permissions on · 2 shells · ↓ to manage  ~76k uncached · /clear to start fresh', true],
+    ['Worked for 20s\n  1 background terminal running · /ps to view · /stop to close', true],
+    ['Worked for 20s\n  2 background terminals running · /ps to view · /stop to close', true],
+    ['Worked for 20s\n  1 background terminal running · /ps to view · /stop to close  /ps', true],
+    ['Worked for 20s\nI started 1 shell for the build', false],
+    ['Worked for 20s\nshells still running', false],
+    ['Worked for 20s\nNo background terminals running.', false],
+    ['Worked for 20s\n1 shell · other menu', false],
+    ['Worked for 20s\n1 shell · ↓ to manage extra', false],
+  ];
+  for (const [capture, expected] of cases) assert.equal(detectWorking(capture), expected, capture);
+});
+
 test('probe cuenta el panel-agente del host y si trabaja', async () => {
   const cases = [
     ['claude', '✳ Thinking…', true],

@@ -10,6 +10,10 @@ const ACTIVITY_SIGNALS = [
   /■\s*esc\b/i,
   /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u,
 ];
+const BACKGROUND_SIGNALS = [
+  /^(?:.*·\s*)?\d+\s+shells?\s*·\s*↓\s*to\s*manage(?:\s{2,}.*)?$/,
+  /^\d+\s+background\s+terminals?\s+running\s*·\s*\/ps\s+to\s+view\s*·\s*\/stop\s+to\s+close(?:\s{2,}.*)?$/,
+];
 
 function executableName(command) {
   return path.posix.basename(String(command).trim()).toLowerCase();
@@ -48,6 +52,7 @@ export function detectWorking(capture, paneTitle = '') {
   }
   const currentLines = recentLines.slice(lastCompletedLine + 1);
   if (currentLines.some((line) => ACTIVITY_SIGNALS.some((pattern) => pattern.test(line)))) return true;
+  if (currentLines.some((line) => BACKGROUND_SIGNALS.some((pattern) => pattern.test(line)))) return true;
   const title = cleanTerminalText(paneTitle).trim();
   return !COMPLETED_ACTIVITY.test(title) && ACTIVITY_SIGNALS.some((pattern) => pattern.test(title));
 }
