@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.7.2](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.7.1...v1.7.2) (2026-12-16)
+
+### Bug Fixes
+
+* **probe:** cuenta como trabajando al agente que espera un shell ([41eef16](https://github.com/x0jonatanfp/discord-terminal-presence/commit/41eef16dc9ae8b0261ad526d4d6ae230469c7cc8))
+
 ## [1.7.1](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.7.0...v1.7.1) (2026-12-07)
 
 ### Bug Fixes
