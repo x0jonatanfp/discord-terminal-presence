@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.7.3](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.7.2...v1.7.3) (2026-12-18)
+
+### Bug Fixes
+
+* **probe:** cuenta como frente solo la sesión con algún agente ([4320500](https://github.com/x0jonatanfp/discord-terminal-presence/commit/4320500ba184677a55a8305dde7310c19c567e5f))
+
 ## [1.7.2](https://github.com/x0jonatanfp/discord-terminal-presence/compare/v1.7.1...v1.7.2) (2026-12-16)
 
 ### Bug Fixes
