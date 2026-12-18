@@ -2,11 +2,11 @@
 
 [Español](README.es.md) | **English**
 
-Discord Rich Presence for the tmux sessions of a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with the host: how many tmux fronts are open and how many agents are working right now. The card appears as soon as a tab of the dedicated Windows Terminal profile is connected over SSH, before you enter tmux, and it never publishes conversation text, agent names, project names or paths.
+Discord Rich Presence for the tmux sessions of a remote Linux host. A small watcher runs on Windows, where Discord's local IPC pipe lives, and keeps your Discord card in sync with the host: how many fronts (tmux sessions with an agent) are open and how many agents are working right now. The card appears as soon as a tab of the dedicated Windows Terminal profile is connected over SSH, before you enter tmux, and it never publishes conversation text, agent names, project names or paths.
 
 ## The problem it solves
 
-When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With one terminal tab per project and several agents (Claude, Codex, OpenCode, Freebuff) running at the same time, there is no way to tell at a glance how much work is in flight. This project reads tmux metadata and the last lines of every agent pane on the host, and publishes only two counts: open fronts (tmux sessions) and working agents. Every tmux session is a front, with or without an agent.
+When you work over SSH from Windows inside tmux, Discord only knows that some application is running. With one terminal tab per project and several agents (Claude, Codex, OpenCode, Freebuff) running at the same time, there is no way to tell at a glance how much work is in flight. This project reads tmux metadata and the last lines of every agent pane on the host, and publishes only two counts: open fronts (tmux sessions with at least one agent pane) and working agents. A session with no agent, such as one with only `htop` or a shell, is not a front.
 
 The architecture has two parts:
 
@@ -123,12 +123,12 @@ The card has two lines:
 
 | Situation | First line | Second line |
 | --- | --- | --- |
-| No tmux session on the host | `💤 Idle` | (empty) |
+| No tmux session with an agent on the host | `💤 Idle` | (empty) |
 | `F` open fronts, none working | `🧭 Orchestrating F fronts` | `💤 Idle` |
 | `F` open fronts, one working | `🧭 Orchestrating F fronts` | `💻 Working..` |
 | `F` open fronts, `N` agents working | `🧭 Orchestrating F fronts` | `💻 Working xN` |
 
-`F` is the number of tmux sessions on the host. `N` is how many agent panes are working, in any session or window: two agents working in the same session count as two. With a single front the card keeps the same shape (`🧭 Orchestrating 1 front`) and never names an agent or a project. A heartbeat re-sends the same activity every 60 seconds.
+`F` is the number of tmux sessions on the host with at least one agent pane. `N` is how many agent panes are working, in any session or window: two agents working in the same session count as two. With a single front the card keeps the same shape (`🧭 Orchestrating 1 front`) and never names an agent or a project. A heartbeat re-sends the same activity every 60 seconds.
 
 The card also carries Discord's elapsed timer, set to the host's boot time: it counts the server uptime and accumulates hours while the host stays up. The timer runs even with zero fronts. Only the `💤 Idle` card published while the watcher has no probe state (after three stream failures) has no timer.
 
@@ -168,7 +168,7 @@ An empty server is not an error: when `tmux list-panes -a` reports `no server ru
 
 The watcher publishes to Discord:
 
-- `🧭 Orchestrating F fronts`: number of tmux sessions on the host.
+- `🧭 Orchestrating F fronts`: number of tmux sessions on the host with at least one agent pane.
 - `💤 Idle`, `💻 Working..` or `💻 Working xN`: number of agent panes working.
 - Optional image asset keys configured in `assets`.
 - The start of Discord's elapsed timer, with the host boot time. Only the `💤 Idle` card without probe state has no timer.
@@ -191,7 +191,7 @@ By default the log is `%LOCALAPPDATA%\discord-terminal-presence\watcher.log` and
 
 - **Discord closed / pipe not found:** open Discord Desktop. The watcher logs each connection state change and retries on the next cycle.
 - **SSH down or key not authorised:** run `node src/index.mjs --once` and check network, port, user and key. SSH errors appear in the log.
-- **No tmux sessions on the host:** the card shows `💤 Idle` with the uptime timer. When the last tab closes, the activity is cleared and the watcher exits.
+- **No tmux sessions with an agent on the host:** the card shows `💤 Idle` with the uptime timer. When the last tab closes, the activity is cleared and the watcher exits.
 - **`Discord IPC ERROR`:** read the code and message in the log. Asset errors usually mean the key does not exist under Art Assets.
 - **Activity does not change:** the watcher keeps the stream open and updates when the state changes. At least one live `<pid>.json` session file must exist.
 - **Restart:** close all `presence` tabs, wait a few seconds and reopen the profile. Do not delete a lock file whose PID is alive and belongs to this boot.
@@ -204,7 +204,7 @@ The project is plain ESM with no dependencies and no build step.
 npm test        # or: node --test
 ```
 
-The suite uses `node:test` with injected fakes for tmux, `ps`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 85 tests.
+The suite uses `node:test` with injected fakes for tmux, `ps`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 97 tests.
 
 Layout:
 

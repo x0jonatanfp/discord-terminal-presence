@@ -2,11 +2,11 @@
 
 **Español** | [English](README.md)
 
-Presencia enriquecida de Discord para las sesiones de tmux de un host Linux remoto. Un pequeño vigilante corre en Windows, donde vive el named pipe local de Discord, y mantiene tu tarjeta de Discord sincronizada con el host: cuántos frentes de tmux hay abiertos y cuántos agentes trabajan ahora. La tarjeta sale en cuanto la pestaña del perfil dedicado de Windows Terminal está conectada por SSH, antes de entrar en tmux, y nunca publica texto de la conversación, nombres de agente, nombres de proyecto ni rutas.
+Presencia enriquecida de Discord para las sesiones de tmux de un host Linux remoto. Un pequeño vigilante corre en Windows, donde vive el named pipe local de Discord, y mantiene tu tarjeta de Discord sincronizada con el host: cuántos frentes (sesiones de tmux con agente) hay abiertos y cuántos agentes trabajan ahora. La tarjeta sale en cuanto la pestaña del perfil dedicado de Windows Terminal está conectada por SSH, antes de entrar en tmux, y nunca publica texto de la conversación, nombres de agente, nombres de proyecto ni rutas.
 
 ## Qué problema resuelve
 
-Cuando trabajas por SSH desde Windows dentro de tmux, Discord solo sabe que hay alguna aplicación abierta. Con una pestaña por proyecto y varios agentes (Claude, Codex, OpenCode, Freebuff) trabajando a la vez, no hay forma de ver de un vistazo cuánto trabajo hay en marcha. Este proyecto lee metadatos de tmux y las últimas líneas de cada panel-agente del host, y publica solo dos cuentas: frentes abiertos (sesiones de tmux) y agentes trabajando. Toda sesión de tmux es un frente, tenga agente o no.
+Cuando trabajas por SSH desde Windows dentro de tmux, Discord solo sabe que hay alguna aplicación abierta. Con una pestaña por proyecto y varios agentes (Claude, Codex, OpenCode, Freebuff) trabajando a la vez, no hay forma de ver de un vistazo cuánto trabajo hay en marcha. Este proyecto lee metadatos de tmux y las últimas líneas de cada panel-agente del host, y publica solo dos cuentas: frentes abiertos (sesiones de tmux con al menos un panel-agente) y agentes trabajando. Una sesión sin agente, como una con solo `htop` o una shell, no es un frente.
 
 La arquitectura tiene dos partes:
 
@@ -123,12 +123,12 @@ La tarjeta tiene dos líneas:
 
 | Situación | Primera línea | Segunda línea |
 | --- | --- | --- |
-| Ninguna sesión de tmux en el host | `💤 Idle` | (vacía) |
+| Ninguna sesión de tmux con agente en el host | `💤 Idle` | (vacía) |
 | `F` frentes abiertos, ninguno trabajando | `🧭 Orchestrating F fronts` | `💤 Idle` |
 | `F` frentes abiertos, uno trabajando | `🧭 Orchestrating F fronts` | `💻 Working..` |
 | `F` frentes abiertos, `N` agentes trabajando | `🧭 Orchestrating F fronts` | `💻 Working xN` |
 
-`F` es el número de sesiones de tmux del host. `N` es cuántos paneles-agente trabajan, en cualquier sesión o ventana: dos agentes trabajando en la misma sesión cuentan dos. Con un solo frente la tarjeta conserva la misma forma (`🧭 Orchestrating 1 front`) y nunca nombra a un agente ni a un proyecto. Un heartbeat reenvía la misma actividad cada 60 segundos.
+`F` es el número de sesiones de tmux del host con al menos un panel-agente. `N` es cuántos paneles-agente trabajan, en cualquier sesión o ventana: dos agentes trabajando en la misma sesión cuentan dos. Con un solo frente la tarjeta conserva la misma forma (`🧭 Orchestrating 1 front`) y nunca nombra a un agente ni a un proyecto. Un heartbeat reenvía la misma actividad cada 60 segundos.
 
 La tarjeta lleva además el cronómetro de Discord, puesto a la hora de arranque del host: cuenta el uptime del servidor y acumula horas mientras el host siga encendido. El cronómetro corre también con cero frentes. Solo la tarjeta `💤 Idle` que se publica cuando el vigilante no tiene estado del probe (tras tres fallos del stream) va sin cronómetro.
 
@@ -168,7 +168,7 @@ Un servidor vacío no es un error: cuando `tmux list-panes -a` responde `no serv
 
 El vigilante publica en Discord:
 
-- `🧭 Orchestrating F fronts`: número de sesiones de tmux del host.
+- `🧭 Orchestrating F fronts`: número de sesiones de tmux del host con al menos un panel-agente.
 - `💤 Idle`, `💻 Working..` o `💻 Working xN`: número de paneles-agente trabajando.
 - Las claves de imagen configuradas en `assets`, si las hay.
 - El inicio del cronómetro de Discord, con la hora de arranque del host. Solo la tarjeta `💤 Idle` sin estado del probe va sin cronómetro.
@@ -191,7 +191,7 @@ Por defecto el log es `%LOCALAPPDATA%\discord-terminal-presence\watcher.log` y r
 
 - **Discord cerrado / pipe no encontrado:** abre Discord Desktop. El vigilante registra cada cambio de conexión y reintenta en el siguiente ciclo.
 - **SSH caído o clave no autorizada:** ejecuta `node src/index.mjs --once` y comprueba red, puerto, usuario y clave. Los errores de SSH aparecen en el log.
-- **Sin sesiones de tmux en el host:** la tarjeta muestra `💤 Idle` con el cronómetro del uptime. Al cerrar la última pestaña, se limpia la actividad y el vigilante termina.
+- **Sin sesiones de tmux con agente en el host:** la tarjeta muestra `💤 Idle` con el cronómetro del uptime. Al cerrar la última pestaña, se limpia la actividad y el vigilante termina.
 - **`Discord IPC ERROR`:** lee el código y el mensaje del log. Los errores de assets suelen indicar que la clave no existe en Art Assets.
 - **La actividad no cambia:** el vigilante mantiene el stream abierto y actualiza cuando cambia el estado. Debe existir al menos un fichero de sesión `<pid>.json` con el PID vivo.
 - **Reiniciar:** cierra todas las pestañas `presence`, espera unos segundos y vuelve a abrir el perfil. No borres a mano un lock cuyo PID siga vivo y sea de este arranque.
@@ -204,7 +204,7 @@ El proyecto es ESM puro, sin dependencias y sin paso de compilación.
 npm test        # o: node --test
 ```
 
-La suite usa `node:test` con dobles inyectados para tmux, `ps`, Discord y SSH, así que corre en Linux o Windows sin Discord, tmux ni un host remoto. Todos los tests deben pasar; la suite actual tiene 85 tests.
+La suite usa `node:test` con dobles inyectados para tmux, `ps`, Discord y SSH, así que corre en Linux o Windows sin Discord, tmux ni un host remoto. Todos los tests deben pasar; la suite actual tiene 97 tests.
 
 Estructura:
 

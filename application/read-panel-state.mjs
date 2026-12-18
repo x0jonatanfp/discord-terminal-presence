@@ -27,8 +27,9 @@ async function isWorking(tmux, pane) {
 
 export async function readFronts({ tmux, processInspector }) {
   const panes = parseSessionPanes(await tmux.allPanes());
-  const sessionsTotal = new Set(panes.map((pane) => pane.session)).size;
-  const captured = (await agentPanes(panes, processInspector)).sort(compareCaptureOrder).slice(0, MAX_CAPTURED_PANES);
+  const agents = await agentPanes(panes, processInspector);
+  const sessionsTotal = new Set(agents.map((pane) => pane.session)).size;
+  const captured = agents.sort(compareCaptureOrder).slice(0, MAX_CAPTURED_PANES);
   const working = await Promise.all(captured.map((pane) => isWorking(tmux, pane)));
   return { sessionsTotal, agentsWorking: working.filter(Boolean).length };
 }

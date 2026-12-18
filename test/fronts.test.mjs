@@ -47,7 +47,7 @@ function fakeSystem({ panes = [], allPanesError = null } = {}) {
   return { tmux, processInspector, system, calls, captures, inspectedChildren };
 }
 
-test('cuenta frentes de todas las sesiones y no necesita clientes de tmux', async () => {
+test('cuenta frentes de las sesiones con agente y no necesita clientes de tmux', async () => {
   const system = fakeSystem({
     panes: [
       { paneId: '%a1', session: 'alpha' },
@@ -60,7 +60,7 @@ test('cuenta frentes de todas las sesiones y no necesita clientes de tmux', asyn
   });
 });
 
-test('una sesión sin agente suma como frente aunque no trabaje', async () => {
+test('una sesión sin agente no suma como frente', async () => {
   const system = fakeSystem({
     panes: [
       { paneId: '%a1', session: 'alpha' },
@@ -68,12 +68,25 @@ test('una sesión sin agente suma como frente aunque no trabaje', async () => {
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 2, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 1, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, ['%a1']);
 });
 
-test('una sesión con solo zsh y sudo es un frente', async () => {
+test('una sesión con un agente y otros paneles sin agente es un solo frente', async () => {
+  const system = fakeSystem({
+    panes: [
+      { paneId: '%a1', session: 'alpha' },
+      { paneId: '%a2', session: 'alpha', command: 'ssh' },
+      { paneId: '%a3', session: 'alpha', command: 'htop' },
+    ],
+  });
+  assert.deepEqual(await readPanelState(system), {
+    ok: true, idle: false, sessionsTotal: 1, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
+  });
+});
+
+test('una sesión con solo zsh y sudo no es un frente', async () => {
   const system = fakeSystem({
     panes: [
       { paneId: '%a1', session: 'alpha', command: 'zsh' },
@@ -81,7 +94,7 @@ test('una sesión con solo zsh y sudo es un frente', async () => {
     ],
   });
   assert.deepEqual(await readPanelState(system), {
-    ok: true, idle: false, sessionsTotal: 1, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
+    ok: true, idle: false, sessionsTotal: 0, agentsWorking: 0, bootSeconds: BOOT_SECONDS,
   });
   assert.deepEqual(system.captures, []);
 });
