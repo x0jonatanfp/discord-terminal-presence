@@ -1,0 +1,5 @@
+{
+  "packages": [
+    { "name": "discord-terminal-presence", "path": ".", "tagPrefix": "v", "versionFiles": ["package.json"] }
+  ]
+}
