@@ -49,7 +49,7 @@ export async function loadConfig(configPath = 'config.json', { warn = console.wa
     node: typeof rawProbe.node === 'string' && rawProbe.node.trim() ? rawProbe.node.trim() : 'node',
     scriptPath: typeof rawProbe.scriptPath === 'string' && rawProbe.scriptPath.trim()
       ? rawProbe.scriptPath.trim()
-      : '~/Development/extensions/discord-terminal-presence/probe/state.mjs',
+      : '~/Development/tools/discord-terminal-presence/probe/state.mjs',
   };
 
   return {

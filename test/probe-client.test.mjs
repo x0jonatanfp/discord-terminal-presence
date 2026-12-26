@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { buildProbeCommand, parseProbeOutput, runProbe, runSshCommand, startProbeStream } from '../src/probe-client.mjs';
 
 const ssh = { binary: 'ssh.exe', host: '192.0.2.10', port: 22, user: 'tester' };
-const probe = { node: '/usr/bin/node', scriptPath: '/home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs' };
+const probe = { node: '/usr/bin/node', scriptPath: '/home/tester/Development/tools/discord-terminal-presence/probe/state.mjs' };
 const state = { ok: true, idle: true };
 
 function fakeChild() {
@@ -19,8 +19,8 @@ function fakeChild() {
 }
 
 test('construye el comando del probe en remoto', () => {
-  assert.equal(buildProbeCommand(probe), '/usr/bin/node /home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs');
-  assert.equal(buildProbeCommand(probe, { watch: true }), '/usr/bin/node /home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs --watch');
+  assert.equal(buildProbeCommand(probe), '/usr/bin/node /home/tester/Development/tools/discord-terminal-presence/probe/state.mjs');
+  assert.equal(buildProbeCommand(probe, { watch: true }), '/usr/bin/node /home/tester/Development/tools/discord-terminal-presence/probe/state.mjs --watch');
   assert.throws(() => buildProbeCommand({}), /scriptPath/);
 });
 
@@ -70,7 +70,7 @@ test('invoca ssh.exe con BatchMode, host, puerto y comando del probe', async () 
   assert.equal(invocation.binary, 'ssh.exe');
   assert.deepEqual(invocation.args, [
     '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'LogLevel=ERROR',
-    '-p', '22', 'tester@192.0.2.10', '/usr/bin/node /home/tester/Development/extensions/discord-terminal-presence/probe/state.mjs',
+    '-p', '22', 'tester@192.0.2.10', '/usr/bin/node /home/tester/Development/tools/discord-terminal-presence/probe/state.mjs',
   ]);
   assert.equal(invocation.options.timeoutMs, 15000);
 });

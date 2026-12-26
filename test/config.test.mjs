@@ -43,7 +43,7 @@ test('aplica defaults de polling, probe y assets; informa config ausente', async
   assert.equal(config.ssh.binary, 'ssh.exe');
   assert.deepEqual(config.probe, {
     node: 'node',
-    scriptPath: '~/Development/extensions/discord-terminal-presence/probe/state.mjs',
+    scriptPath: '~/Development/tools/discord-terminal-presence/probe/state.mjs',
   });
   await assert.rejects(loadConfig(path.join(os.tmpdir(), `absent-${process.pid}-presence.json`)), /Copia config.example.json/);
 });

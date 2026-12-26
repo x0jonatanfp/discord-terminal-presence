@@ -76,7 +76,7 @@ Todos los hosts, usuarios y rutas de este repositorio son placeholders (`your-se
 | `ssh.port` | sí | — | Puerto SSH, 1–65535. |
 | `ssh.user` | sí | — | Usuario remoto. |
 | `probe.node` | no | `node` | Ejecutable de Node.js en el host. |
-| `probe.scriptPath` | no | `~/Development/extensions/discord-terminal-presence/probe/state.mjs` | Ruta absoluta al probe en el host. |
+| `probe.scriptPath` | no | `~/Development/tools/discord-terminal-presence/probe/state.mjs` | Ruta absoluta al probe en el host. |
 | `assets.largeImage` | no | — | Clave de la imagen grande de Rich Presence. |
 | `assets.largeText` | no | `Terminal` | Tooltip de la imagen grande. |
 | `logDir` | no | `%LOCALAPPDATA%\discord-terminal-presence` | Directorio de `watcher.log`. |
