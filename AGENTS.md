@@ -46,7 +46,7 @@ Flags of `src/index.mjs`: `--once`, `--verbose`, `--sessions-dir <dir>` and `--c
 
 - JavaScript ESM (`"type": "module"`), no TypeScript or build. Imports with the `.mjs` extension.
 - Code names in English. Documentation: `README.md` in English and `README.es.md` in Spanish (the code does not have a fixed comment language).
-- **Version:** every commit is a version and carries its own number in `package.json`. The message ends with `Version: minor` (something new, or a piece removed: second number) or `Version: patch` (anything else: third number). The first number only changes by hand. `.versioning.json` declares the package and the maintainer's tool writes the number before each commit: never edit it by hand.
+- **Version:** every commit is a version and carries its own number in `package.json`. Something new, or a piece removed, raises the second number; anything else raises the third. The commit message does not mention the version. The first number only changes on request. `.versioning.json` declares the package and the maintainer's tool writes the number before each commit: never edit it by hand.
 - Commits in Conventional Commits, in the style of the history.
 - `config.json` (not versioned) based on `config.example.json`. Discord's `applicationId` is public, but tokens or passwords are never put in the configuration.
 
