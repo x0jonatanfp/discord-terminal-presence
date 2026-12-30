@@ -81,12 +81,33 @@ test('detecta señales TUI actuales y descarta historial anterior a Worked for/C
   assert.equal(detectWorking('\u001b[32m⠋ Working...\u001b[0m'), true);
 });
 
+test('detecta el indicador animado de Claude Code y descarta estados terminados', () => {
+  const cases = [
+    ['✻ Scampering… (12s · ↓ 1.2k tokens · thought for 3s)', true],
+    ['· Bloviating… (1m 12s · ↓ 3.1k tokens)', true],
+    ['* Scampering… (45s · ↓ 2.4k tokens)', true],
+    ['✻ Cogitated for 9m 51s · done 19:28', false],
+    ['✻ Crunched for 43s · done 9:55', false],
+    ['The label "Scampering… (12s" appears in this sentence.', false],
+    ['⏵⏵ auto mode on (shift+tab to cycle)', false],
+    ['✻ Scampering… (12s · ↓ 1.2k tokens)\nWorked for 20s', false],
+  ];
+  for (const [capture, expected] of cases) assert.equal(detectWorking(capture), expected, capture);
+});
+
 test('detecta shell en segundo plano en el pie de Claude Code y Codex', () => {
   const cases = [
     ['✻ Worked for 20s\n  ⏵⏵ bypass permissions on · 1 shell · ↓ to manage', true],
     ['✻ Worked for 20s\n  ⏵⏵ bypass permissions on · 2 shells · ↓ to manage', true],
     ['Worked for 20s\n  1 shell · ↓ to manage', true],
     ['  ⏵⏵ auto mode on · 1 shell · ↓ to manage                                                                        /rc', true],
+    ['⏵⏵ auto mode on · 1 background task · enter to view tasks', true],
+    ['⏵⏵ auto mode on · 4 background tasks · enter to view tasks', true],
+    ['4 background tasks · enter to view tasks', true],
+    ['⏵⏵ auto mode on · 4 background tasks · enter to view tasks    /rc', true],
+    ['⏵⏵ bypass permissions on · 2 background tasks · enter to view tasks', true],
+    ['⏸ plan mode on · 1 background task · enter to view tasks', true],
+    ['✻ Worked for 20s\n⏵⏵ auto mode on · 4 background tasks · enter to view tasks', true],
     ['Worked for 20s\n  ⏵⏵ auto mode on · 1 shell · ↓ to manage                                                                        /rc', true],
     ['Worked for 20s\n  ⏵⏵ bypass permissions on · 2 shells · ↓ to manage  ~76k uncached · /clear to start fresh', true],
     ['Worked for 20s\n  1 background terminal running · /ps to view · /stop to close', true],
@@ -97,6 +118,8 @@ test('detecta shell en segundo plano en el pie de Claude Code y Codex', () => {
     ['Worked for 20s\nNo background terminals running.', false],
     ['Worked for 20s\n1 shell · other menu', false],
     ['Worked for 20s\n1 shell · ↓ to manage extra', false],
+    ['Worked for 20s\nI started 4 background tasks', false],
+    ['Worked for 20s\n4 background tasks · enter to view tasks extra', false],
   ];
   for (const [capture, expected] of cases) assert.equal(detectWorking(capture), expected, capture);
 });

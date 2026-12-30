@@ -13,7 +13,9 @@ const ACTIVITY_SIGNALS = [
 const BACKGROUND_SIGNALS = [
   /^(?:.*·\s*)?\d+\s+shells?\s*·\s*↓\s*to\s*manage(?:\s{2,}.*)?$/,
   /^\d+\s+background\s+terminals?\s+running\s*·\s*\/ps\s+to\s+view\s*·\s*\/stop\s+to\s+close(?:\s{2,}.*)?$/,
+  /^(?:.*·\s*)?\d+\s+background\s+tasks?\s*·\s*enter\s+to\s+view\s+tasks(?:\s{2,}.*)?$/,
 ];
+const LIVE_SPINNER = /^[·✢✳✶✻✽*]\s+[^()]+…\s+\(\d+(?:h\s+\d+m(?:\s+\d+s)?|m\s+\d+s|[smh])(?:\s+[^)]*)?\)$/u;
 
 function executableName(command) {
   return path.posix.basename(String(command).trim()).toLowerCase();
@@ -53,6 +55,7 @@ export function detectWorking(capture, paneTitle = '') {
   const currentLines = recentLines.slice(lastCompletedLine + 1);
   if (currentLines.some((line) => ACTIVITY_SIGNALS.some((pattern) => pattern.test(line)))) return true;
   if (currentLines.some((line) => BACKGROUND_SIGNALS.some((pattern) => pattern.test(line)))) return true;
+  if (currentLines.some((line) => LIVE_SPINNER.test(line))) return true;
   const title = cleanTerminalText(paneTitle).trim();
   return !COMPLETED_ACTIVITY.test(title) && ACTIVITY_SIGNALS.some((pattern) => pattern.test(title));
 }

@@ -177,7 +177,7 @@ It never publishes pane text, titles, prompts, commands, tool names, file paths,
 
 ## Known limitations and false positives
 
-- **Heuristic activity detection.** The classifier looks for words such as `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` or `processing`, for `esc to interrupt`, and for braille spinner characters in the last 12 lines or in the pane title. An agent with background shells also counts as working, even after its turn has ended: it is read from the footer of Claude Code (`1 shell · ↓ to manage`) and Codex (`1 background terminal running`), so a development server left running in the background keeps that agent counted while it lives. The same words in unrelated TUI text can produce a false working front; conversely, a finished task can remain idle until the pane changes.
+- **Heuristic activity detection.** The classifier looks for words such as `thinking`, `working`, `starting`, `connecting`, `initializing`, `loading`, `preparing`, `queued`, `waiting`, `generating` or `processing`, for `esc to interrupt`, and for braille spinner characters in the last 12 lines or in the pane title. In Claude Code it also reads the live progress line (`Scampering… (12s · ↓ 1.2k tokens)`). An agent with background shells or tasks also counts as working, even after its turn has ended: it is read from the footer of Claude Code (`4 background tasks · enter to view tasks`, or `1 shell · ↓ to manage` in older versions) and Codex (`1 background terminal running`), so a development server left running in the background keeps that agent counted while it lives. The same words in unrelated TUI text can produce a false working front; conversely, a finished task can remain idle until the pane changes.
 - **`Worked for` / `Cooked for` cut-off.** Activity before the last such line is ignored, so a completed task is not reported as working.
 - **Agent panes of every session, with a cap.** Every 2 seconds the probe runs one `tmux list-panes -a`, keeps the panes whose command is `claude`, `opencode`, `codex`, `freebuff` or `node`, and captures at most 32 of them: active windows first, then the most recently active windows. A `node` pane counts as an agent only when `ps` shows `claude`, `codex`, `opencode` or `freebuff` among its children, so a server is skipped. A pane that disappears between listing and capture counts as not working and does not break the cycle. A pane left out of the cap does not add working agents. Panes whose command is anything else (an editor, a bare shell) are not inspected, so an agent started from there is not detected.
 - **One watcher per session directory.** A lock whose PID is alive and was written after the last boot prevents a second watcher from starting; this is intentional. A lock or session file older than the last boot is discarded even if another process now uses that PID.
@@ -204,7 +204,7 @@ The project is plain ESM with no dependencies and no build step.
 npm test        # or: node --test
 ```
 
-The suite uses `node:test` with injected fakes for tmux, `ps`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 97 tests.
+The suite uses `node:test` with injected fakes for tmux, `ps`, Discord and SSH, so it runs on Linux or Windows without Discord, tmux or a remote host. All tests must pass; the current suite has 98 tests.
 
 Layout:
 
