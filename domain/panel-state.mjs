@@ -11,9 +11,8 @@ const ACTIVITY_SIGNALS = [
   /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u,
 ];
 const BACKGROUND_SIGNALS = [
-  /^(?:.*·\s*)?\d+\s+shells?\s*·\s*↓\s*to\s*manage(?:\s{2,}.*)?$/,
+  /^(?:.*·\s*)?\d+\s+[a-z]+(?:\s+[a-z]+){0,2}\s*·\s*\S+\s+to\s+(?:manage|view\s+tasks|hide\s+tasks)(?:\s{2,}.*)?$/,
   /^\d+\s+background\s+terminals?\s+running\s*·\s*\/ps\s+to\s+view\s*·\s*\/stop\s+to\s+close(?:\s{2,}.*)?$/,
-  /^(?:.*·\s*)?\d+\s+background\s+tasks?\s*·\s*enter\s+to\s+view\s+tasks(?:\s{2,}.*)?$/,
 ];
 const LIVE_SPINNER = /^[·✢✳✶✻✽*]\s+[^()]+…\s+\(\d+(?:h\s+\d+m(?:\s+\d+s)?|m\s+\d+s|[smh])(?:\s+[^)]*)?\)$/u;
 

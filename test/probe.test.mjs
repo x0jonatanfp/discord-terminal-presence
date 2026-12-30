@@ -101,6 +101,12 @@ test('detecta shell en segundo plano en el pie de Claude Code y Codex', () => {
     ['✻ Worked for 20s\n  ⏵⏵ bypass permissions on · 2 shells · ↓ to manage', true],
     ['Worked for 20s\n  1 shell · ↓ to manage', true],
     ['  ⏵⏵ auto mode on · 1 shell · ↓ to manage                                                                        /rc', true],
+    ['⏵⏵ auto mode on · 2 background tasks · ↓ to manage    /rc', true],
+    ['⏵⏵ auto mode on · 2 background tasks · shift+↓ to manage', true],
+    ['Worked for 20s\n2 background tasks · ↓ to manage', true],
+    ['⏵⏵ bypass permissions on · 1 shell · enter to view tasks', true],
+    ['⏵⏵ auto mode on · 3 monitors · ↓ to manage', true],
+    ['⏵⏵ auto mode on · 2 background tasks · enter to hide tasks', true],
     ['⏵⏵ auto mode on · 1 background task · enter to view tasks', true],
     ['⏵⏵ auto mode on · 4 background tasks · enter to view tasks', true],
     ['4 background tasks · enter to view tasks', true],
@@ -120,6 +126,10 @@ test('detecta shell en segundo plano en el pie de Claude Code y Codex', () => {
     ['Worked for 20s\n1 shell · ↓ to manage extra', false],
     ['Worked for 20s\nI started 4 background tasks', false],
     ['Worked for 20s\n4 background tasks · enter to view tasks extra', false],
+    ['Worked for 20s\n2 background tasks · ↓ to manage extra', false],
+    ['There are 2 background tasks to manage', false],
+    ['⏵⏵ auto mode on · ↓ to manage', false],
+    ['3 files · enter to open', false],
   ];
   for (const [capture, expected] of cases) assert.equal(detectWorking(capture), expected, capture);
 });
